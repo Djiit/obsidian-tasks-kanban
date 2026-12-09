@@ -20,7 +20,9 @@
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"tests/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"tests/**/*.ts\"",
     "prepare": "husky",
-    "symlink": "mkdir -p test-vault/.obsidian/plugins/tasks-kanban && cd test-vault/.obsidian/plugins/tasks-kanban && ln -sfn ../../../../main.js main.js && ln -sfn ../../../../manifest.json manifest.json && ln -sfn ../../../../styles.css styles.css"
+    "symlink": "mkdir -p test-vault/.obsidian/plugins/tasks-kanban && (cd test-vault/.obsidian/plugins/tasks-kanban && ln -sfn ../../../../main.js main.js && ln -sfn ../../../../manifest.json manifest.json && ln -sfn ../../../../styles.css styles.css) && node scripts/sync-vault.mjs",
+    "sync-vault": "node scripts/sync-vault.mjs",
+    "sync-vault:reset": "node scripts/sync-vault.mjs --reset"
   },
   "keywords": [
     "obsidian",
