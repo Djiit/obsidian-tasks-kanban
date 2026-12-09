@@ -4,7 +4,7 @@ import {
   clampColumnWidth,
   moveColumnId,
   MAX_COLUMN_WIDTH,
-  MIN_COLUMN_WIDTH,
+  DEFAULT_MIN_COLUMN_WIDTH,
 } from "../src/utils/columnLayout";
 
 describe("clampColumnWidth", () => {
@@ -13,8 +13,13 @@ describe("clampColumnWidth", () => {
   });
 
   it("clamps to the minimum and maximum width", () => {
-    expect(clampColumnWidth(10)).toBe(MIN_COLUMN_WIDTH);
+    expect(clampColumnWidth(10)).toBe(DEFAULT_MIN_COLUMN_WIDTH);
     expect(clampColumnWidth(99999)).toBe(MAX_COLUMN_WIDTH);
+  });
+
+  it("clamps to a configured minimum", () => {
+    expect(clampColumnWidth(10, 180)).toBe(180);
+    expect(clampColumnWidth(200, 180)).toBe(200);
   });
 });
 

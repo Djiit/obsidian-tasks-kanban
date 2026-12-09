@@ -349,6 +349,10 @@ export class KanbanBoard {
       "tasks-kanban-board-fill",
       this.persistence.getFillWidth(),
     );
+    // Minimum column width (plugin setting), consumed by the stylesheet.
+    this.boardEl.setCssProps({
+      "--tasks-kanban-column-min-width": `${this.persistence.getMinColumnWidth()}px`,
+    });
     this.renderLanes(groups);
   }
 
@@ -391,6 +395,7 @@ export class KanbanBoard {
               columnWidths: this.columnWidths,
               onResizeColumn: (columnId, width, commit) =>
                 this.resizeColumn(columnId, width, commit),
+              minColumnWidth: () => this.persistence.getMinColumnWidth(),
               onReorderColumn: (movedId, targetId, place) =>
                 this.reorderColumn(movedId, targetId, place),
             },

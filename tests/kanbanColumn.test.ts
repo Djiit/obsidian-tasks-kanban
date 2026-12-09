@@ -512,6 +512,7 @@ describe("KanbanColumn", () => {
     function makeColumn(
       width: number | null = null,
       collapsed = false,
+      minWidth?: () => number,
     ): {
       col: KanbanColumn;
       onResize: ReturnType<typeof vi.fn>;
@@ -526,7 +527,7 @@ describe("KanbanColumn", () => {
         mockIntegration([]) as any,
         collapsed,
         onToggle,
-        { width, onResize },
+        { width, onResize, minWidth },
       );
       // JSDom has no layout: pretend the column renders 250px wide.
       container.getBoundingClientRect = () => ({ width: 250 }) as DOMRect;
@@ -581,13 +582,23 @@ describe("KanbanColumn", () => {
       col.destroy();
     });
 
-    it("clamps the dragged width to the minimum", () => {
+    it("clamps the dragged width to the default minimum", () => {
       const { col, onResize, handle } = makeColumn();
 
       handle.dispatchEvent(pointer("pointerdown", 300));
       document.dispatchEvent(pointer("pointerup", 0));
 
-      expect(onResize).toHaveBeenLastCalledWith(160, true);
+      expect(onResize).toHaveBeenLastCalledWith(250, true);
+      col.destroy();
+    });
+
+    it("clamps the dragged width to the configured minimum", () => {
+      const { col, onResize, handle } = makeColumn(null, false, () => 180);
+
+      handle.dispatchEvent(pointer("pointerdown", 300));
+      document.dispatchEvent(pointer("pointerup", 0));
+
+      expect(onResize).toHaveBeenLastCalledWith(180, true);
       col.destroy();
     });
 

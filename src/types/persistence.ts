@@ -68,6 +68,8 @@ export interface PluginData {
   savedBoards: SavedBoard[];
   /** Open columns grow to share the board's free width (all boards). */
   fillColumnWidth: boolean;
+  /** Narrowest an open column may be, in pixels (all boards). */
+  minColumnWidth: number;
 }
 
 /** Reserved id for the base-only board (the default view). */
@@ -82,6 +84,7 @@ export const DEFAULT_PLUGIN_DATA: PluginData = {
   baseColumnOrder: [],
   savedBoards: [],
   fillColumnWidth: false,
+  minColumnWidth: 250,
 };
 
 /**
@@ -134,6 +137,8 @@ export interface BoardStatePersistence {
   getBaseQuery(): string;
   /** Whether open columns grow to fill the board's free width (plugin-wide). */
   getFillWidth(): boolean;
+  /** Narrowest an open column may be, in pixels (plugin-wide). */
+  getMinColumnWidth(): number;
   /** Persist this board's own slice. Never writes the base prefix. */
   save(state: BoardOwnState): void | Promise<void>;
 }

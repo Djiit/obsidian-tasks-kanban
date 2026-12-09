@@ -24,6 +24,7 @@ interface TestHarness {
     onStatusesChanged: ReturnType<typeof vi.fn>;
     saveSettings: ReturnType<typeof vi.fn>;
     setFillColumnWidth: ReturnType<typeof vi.fn>;
+    setMinColumnWidth: ReturnType<typeof vi.fn>;
   };
   data: PluginData;
   update: ReturnType<typeof vi.fn>;
@@ -41,6 +42,7 @@ function makeData(overrides: Partial<PluginData> = {}): PluginData {
     baseColumnOrder: [],
     savedBoards: [],
     fillColumnWidth: false,
+    minColumnWidth: 250,
     ...overrides,
   };
 }
@@ -79,6 +81,9 @@ function makeHarness(data: PluginData): TestHarness {
     ),
     setFillColumnWidth: vi.fn(async (fillColumnWidth: boolean) => {
       data = { ...data, fillColumnWidth };
+    }),
+    setMinColumnWidth: vi.fn(async (minColumnWidth: number) => {
+      data = { ...data, minColumnWidth };
     }),
   };
   const tab = new TasksKanbanSettingsTab(
@@ -635,5 +640,30 @@ describe("settings definitions: layout", () => {
 
     expect(plugin.setFillColumnWidth).toHaveBeenCalledWith(true);
     expect(plugin.saveSettings).not.toHaveBeenCalled();
+  });
+
+  it("exposes a Minimum column width slider", () => {
+    const { tab } = makeHarness(makeData());
+
+    const defs = tab.getSettingDefinitions() as unknown as AnyDefinition[];
+    const slider = findByName(defs, "Minimum column width");
+
+    expect(slider?.control).toMatchObject({
+      type: "slider",
+      key: "minColumnWidth",
+      min: 120,
+      max: 600,
+      step: 10,
+    });
+    expect(slider?.control.displayFormat(250)).toBe("250 px");
+  });
+
+  it("reports and persists the minimum column width", async () => {
+    const { tab, plugin } = makeHarness(makeData({ minColumnWidth: 200 }));
+
+    expect(tab.getControlValue("minColumnWidth")).toBe(200);
+    await tab.setControlValue("minColumnWidth", 320);
+
+    expect(plugin.setMinColumnWidth).toHaveBeenCalledWith(320);
   });
 });

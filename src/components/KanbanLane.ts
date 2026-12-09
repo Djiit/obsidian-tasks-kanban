@@ -15,6 +15,8 @@ export interface LaneLayout {
     width: number | null,
     commit: boolean,
   ) => void;
+  /** The configured minimum column width, for clamping dragged widths. */
+  minColumnWidth?: () => number;
   /** Column `movedId` was dropped on column `targetId`. */
   onReorderColumn?: (
     movedId: string,
@@ -90,6 +92,7 @@ export class KanbanLane {
           width: layout.columnWidths[config.id] ?? null,
           onResize: (width, commit) =>
             layout.onResizeColumn(config.id, width, commit),
+          minWidth: layout.minColumnWidth,
           onReorder: layout.onReorderColumn
             ? (movedId, place) =>
                 layout.onReorderColumn?.(movedId, config.id, place)

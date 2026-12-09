@@ -104,10 +104,12 @@ export default class TasksKanbanPlugin extends Plugin {
   createPersistence(id: string): BoardStatePersistence {
     const getBaseQuery = () => this.data.baseQuery;
     const getFillWidth = () => this.data.fillColumnWidth;
+    const getMinColumnWidth = () => this.data.minColumnWidth;
     if (id === BASE_BOARD_ID) {
       return {
         getBaseQuery,
         getFillWidth,
+        getMinColumnWidth,
         get: () => ({
           query: this.data.baseQuery,
           collapsedColumns: this.data.baseCollapsedColumns,
@@ -141,6 +143,7 @@ export default class TasksKanbanPlugin extends Plugin {
     return {
       getBaseQuery,
       getFillWidth,
+      getMinColumnWidth,
       get: () => {
         const saved = findSavedBoard(this.data.savedBoards, id);
         return {
@@ -207,6 +210,13 @@ export default class TasksKanbanPlugin extends Plugin {
   /** Persist the plugin-wide fill-width setting and re-render open boards. */
   async setFillColumnWidth(fillColumnWidth: boolean): Promise<void> {
     this.data = { ...this.data, fillColumnWidth };
+    await this.saveData(this.data);
+    this.refreshOpenBoards();
+  }
+
+  /** Persist the plugin-wide minimum column width and re-render open boards. */
+  async setMinColumnWidth(minColumnWidth: number): Promise<void> {
+    this.data = { ...this.data, minColumnWidth };
     await this.saveData(this.data);
     this.refreshOpenBoards();
   }
@@ -333,6 +343,8 @@ export default class TasksKanbanPlugin extends Plugin {
         DEFAULT_PLUGIN_DATA.savedBoards,
       fillColumnWidth:
         data?.fillColumnWidth ?? DEFAULT_PLUGIN_DATA.fillColumnWidth,
+      minColumnWidth:
+        data?.minColumnWidth ?? DEFAULT_PLUGIN_DATA.minColumnWidth,
     };
   }
 

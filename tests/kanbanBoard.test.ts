@@ -35,17 +35,22 @@ function makeState(overrides: Partial<BoardOwnState> = {}): BoardOwnState {
  */
 function makeBoard(
   initial: Partial<BoardOwnState> = {},
-  layout: { fillWidth?: boolean } = {},
+  layout: { fillWidth?: boolean; minColumnWidth?: number } = {},
 ) {
   const container = document.createElement("div");
   document.body.appendChild(container);
-  const store = { state: makeState(initial), fillWidth: !!layout.fillWidth };
+  const store = {
+    state: makeState(initial),
+    fillWidth: !!layout.fillWidth,
+    minColumnWidth: layout.minColumnWidth ?? 250,
+  };
   const persistence: BoardStatePersistence & {
     save: ReturnType<typeof vi.fn>;
   } = {
     get: () => store.state,
     getBaseQuery: () => "",
     getFillWidth: () => store.fillWidth,
+    getMinColumnWidth: () => store.minColumnWidth,
     save: vi.fn((state: BoardOwnState) => {
       store.state = state;
     }),
@@ -232,5 +237,49 @@ describe("KanbanBoard layout: column order", () => {
       "b",
     ]);
     expect(saved.columnOrder).toEqual([]);
+  });
+});
+
+describe("KanbanBoard layout: minimum column width", () => {
+  const minVar = (el: HTMLElement) =>
+    el.style.getPropertyValue("--tasks-kanban-column-min-width");
+
+  it("exposes the minimum width to the stylesheet", () => {
+    const { boardEl } = makeBoard({}, { minColumnWidth: 200 });
+
+    expect(minVar(boardEl())).toBe("200px");
+  });
+
+  it("picks up a changed minimum on reload", () => {
+    const { board, store, boardEl } = makeBoard();
+
+    store.minColumnWidth = 320;
+    board.reloadQueryFromPersistence();
+
+    expect(minVar(boardEl())).toBe("320px");
+  });
+
+  it("clamps dragged widths to the current minimum", () => {
+    const { container, store, persistence } = makeBoard(
+      {},
+      { minColumnWidth: 200 },
+    );
+    store.minColumnWidth = 300;
+    const todo = container.querySelector<HTMLElement>(
+      '.tasks-kanban-column[data-column-id="todo"]',
+    )!;
+    todo.getBoundingClientRect = () => ({ width: 250 }) as DOMRect;
+    const handle = todo.querySelector<HTMLElement>(
+      ".tasks-kanban-column-resizer",
+    )!;
+    const pointer = (type: string, clientX: number) =>
+      new MouseEvent(type, { bubbles: true, cancelable: true, clientX });
+
+    handle.dispatchEvent(pointer("pointerdown", 100));
+    document.dispatchEvent(pointer("pointerup", 0));
+
+    expect(persistence.save.mock.calls[0][0].columnWidths).toEqual({
+      todo: 300,
+    });
   });
 });

@@ -368,7 +368,9 @@
 .tasks-kanban-column {
     display: flex;
     flex-direction: column;
-    min-width: 250px;
+    /* Minimum width is a plugin setting (Settings > Layout), default 250px.
+       If it exceeds max-width, min-width wins, so the column grows to it. */
+    min-width: var(--tasks-kanban-column-min-width, 250px);
     max-width: 300px;
     flex: 0 0 auto;
     background-color: var(--background-secondary);
@@ -383,17 +385,23 @@
    board's free width, including the space collapsed columns leave behind.
    Collapsed columns keep their narrow strip (the rule below excludes them). */
 .tasks-kanban-board-fill .tasks-kanban-column:not(.tasks-kanban-column-collapsed) {
-    flex: 1 1 250px;
+    flex: 1 1 var(--tasks-kanban-column-min-width, 250px);
     max-width: none;
 }
 
 /* Width set by dragging the column edge. Wins over the default 250-300px
-   range and over fill-width growth; a collapsed column stays a narrow strip. */
+   range and over fill-width growth, but never goes below the minimum column
+   width setting (raising it later widens narrower dragged columns too).
+   A collapsed column stays a narrow strip. */
 .tasks-kanban-board .tasks-kanban-column.tasks-kanban-column-sized:not(.tasks-kanban-column-collapsed) {
-    flex: 0 0 var(--tasks-kanban-column-width);
-    width: var(--tasks-kanban-column-width);
-    min-width: var(--tasks-kanban-column-width);
-    max-width: var(--tasks-kanban-column-width);
+    --tasks-kanban-column-effective-width: max(
+        var(--tasks-kanban-column-width),
+        var(--tasks-kanban-column-min-width, 250px)
+    );
+    flex: 0 0 var(--tasks-kanban-column-effective-width);
+    width: var(--tasks-kanban-column-effective-width);
+    min-width: var(--tasks-kanban-column-effective-width);
+    max-width: var(--tasks-kanban-column-effective-width);
 }
 
 /* Drag handle on the column's right edge. Double-click resets the width. */

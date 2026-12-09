@@ -26,6 +26,8 @@ export interface KanbanColumnLayout {
    * after it. Enables dragging this column's header to reorder.
    */
   onReorder?: (movedId: string, place: DropPlace) => void;
+  /** The narrowest a drag may make the column; read when each drag moves. */
+  minWidth?: () => number;
 }
 
 /**
@@ -45,6 +47,7 @@ export class KanbanColumn {
   private headerClickHandler: ((e: MouseEvent) => void) | null = null;
   private readonly onResize?: (width: number | null, commit: boolean) => void;
   private readonly onReorder?: (movedId: string, place: DropPlace) => void;
+  private readonly minWidth?: () => number;
   /** Ends an in-progress edge drag; set only while dragging. */
   private stopResizing: (() => void) | null = null;
 
@@ -63,6 +66,7 @@ export class KanbanColumn {
     this.onToggleCollapse = onToggleCollapse;
     this.onResize = layout.onResize;
     this.onReorder = layout.onReorder;
+    this.minWidth = layout.minWidth;
 
     this.init();
     this.setWidth(layout.width ?? null);
@@ -179,7 +183,7 @@ export class KanbanColumn {
       const startX = e.clientX;
       const startWidth = this.container.getBoundingClientRect().width;
       const widthAt = (ev: PointerEvent) =>
-        clampColumnWidth(startWidth + ev.clientX - startX);
+        clampColumnWidth(startWidth + ev.clientX - startX, this.minWidth?.());
       const onMove = (ev: PointerEvent) => {
         const width = widthAt(ev);
         this.setWidth(width);

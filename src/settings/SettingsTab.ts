@@ -10,6 +10,7 @@ import {
 import { parseQuery } from "../query/boardQuery";
 import { createSavedBoard } from "../query/savedBoards";
 import { moveColumn } from "../utils/statusColumns";
+import { MIN_COLUMN_WIDTH_SETTING } from "../utils/columnLayout";
 import type { ColumnConfig, SavedBoard } from "../types/persistence";
 import type { StatusInfo } from "../services/TasksIntegration";
 import type TasksKanbanPlugin from "../main";
@@ -74,6 +75,17 @@ export class TasksKanbanSettingsTab extends PluginSettingTab {
             desc: "Open columns grow to share the board's free width, including space left by collapsed columns.",
             aliases: ["columns", "width", "layout", "stretch"],
             control: { type: "toggle", key: "fillColumnWidth" },
+          },
+          {
+            name: "Minimum column width",
+            desc: "Open columns never get narrower than this, whether sized automatically, filling the width, or dragged.",
+            aliases: ["columns", "width", "layout", "narrow"],
+            control: {
+              type: "slider",
+              key: "minColumnWidth",
+              ...MIN_COLUMN_WIDTH_SETTING,
+              displayFormat: (value: number) => `${value} px`,
+            },
           },
         ],
       },
@@ -312,6 +324,9 @@ export class TasksKanbanSettingsTab extends PluginSettingTab {
     if (key === "fillColumnWidth") {
       return data.fillColumnWidth;
     }
+    if (key === "minColumnWidth") {
+      return data.minColumnWidth;
+    }
     if (key === "baseQuery") {
       return data.baseQuery;
     }
@@ -335,6 +350,10 @@ export class TasksKanbanSettingsTab extends PluginSettingTab {
     const data = this.plugin.getPluginData();
     if (key === "fillColumnWidth") {
       await this.plugin.setFillColumnWidth(value as boolean);
+      return;
+    }
+    if (key === "minColumnWidth") {
+      await this.plugin.setMinColumnWidth(value as number);
       return;
     }
     if (key === "baseQuery") {
@@ -487,6 +506,23 @@ export class TasksKanbanSettingsTab extends PluginSettingTab {
           .setValue(this.plugin.getPluginData().fillColumnWidth)
           .onChange((value) => {
             void this.plugin.setFillColumnWidth(value);
+          });
+      });
+    new Setting(containerEl)
+      .setName("Minimum column width")
+      .setDesc(
+        "Open columns never get narrower than this, whether sized automatically, filling the width, or dragged.",
+      )
+      .addSlider((slider) => {
+        slider
+          .setLimits(
+            MIN_COLUMN_WIDTH_SETTING.min,
+            MIN_COLUMN_WIDTH_SETTING.max,
+            MIN_COLUMN_WIDTH_SETTING.step,
+          )
+          .setValue(this.plugin.getPluginData().minColumnWidth)
+          .onChange((value) => {
+            void this.plugin.setMinColumnWidth(value);
           });
       });
 

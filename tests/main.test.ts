@@ -156,4 +156,26 @@ describe("TasksKanbanPlugin", () => {
     await base.save({ ...base.get(), columns: [b, a] });
     expect(refreshSpy).toHaveBeenCalledTimes(1);
   });
+
+  it("defaults the minimum column width to 250px", async () => {
+    const { plugin } = makePlugin(makeApp());
+    await plugin.onload();
+
+    expect(plugin.getPluginData().minColumnWidth).toBe(250);
+    expect(plugin.createPersistence("__base__").getMinColumnWidth()).toBe(250);
+  });
+
+  it("persists the minimum column width and refreshes open boards", async () => {
+    const { plugin } = makePlugin(makeApp());
+    await plugin.onload();
+    const refreshSpy = vi.spyOn(plugin, "refreshOpenBoards");
+
+    await plugin.setMinColumnWidth(320);
+
+    expect(plugin.createPersistence("__base__").getMinColumnWidth()).toBe(320);
+    expect(plugin.saveData).toHaveBeenCalledWith(
+      expect.objectContaining({ minColumnWidth: 320 }),
+    );
+    expect(refreshSpy).toHaveBeenCalled();
+  });
 });
