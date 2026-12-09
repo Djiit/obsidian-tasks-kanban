@@ -195,6 +195,13 @@ export default class TasksKanbanPlugin extends Plugin {
     return board.id;
   }
 
+  /** Show the fuzzy picker over the base board and every saved board. */
+  openBoardPicker(): void {
+    new BoardPickerModal(this.app, this.getBoards(), (id) => {
+      void this.activateView(id);
+    }).open();
+  }
+
   async onload() {
     const tasksPlugin = this.app.plugins.getPlugin("obsidian-tasks-plugin");
     if (!tasksPlugin) {
@@ -232,12 +239,12 @@ export default class TasksKanbanPlugin extends Plugin {
     this.addCommand({
       id: "open-saved-query",
       name: "Open saved query…",
-      callback: () => {
-        new BoardPickerModal(this.app, this.getBoards(), (id) => {
-          void this.activateView(id);
-        }).open();
-      },
+      callback: () => this.openBoardPicker(),
     });
+
+    this.addRibbonIcon("columns", "Open saved board", () =>
+      this.openBoardPicker(),
+    );
 
     this.addCommand({
       id: "open-blank-board",
