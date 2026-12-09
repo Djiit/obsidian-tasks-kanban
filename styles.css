@@ -423,6 +423,24 @@
     display: none;
 }
 
+/* Reordering: headers can be dragged onto another column. */
+.tasks-kanban-column-header[draggable="true"] {
+    cursor: grab;
+}
+
+.tasks-kanban-column-dragging {
+    opacity: 0.5;
+}
+
+/* Accent line on the side where the dragged column will land. */
+.tasks-kanban-column-drop-before {
+    box-shadow: inset 3px 0 0 var(--interactive-accent);
+}
+
+.tasks-kanban-column-drop-after {
+    box-shadow: inset -3px 0 0 var(--interactive-accent);
+}
+
 /* Column header */
 .tasks-kanban-column-header {
     display: flex;

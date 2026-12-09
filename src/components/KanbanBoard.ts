@@ -8,6 +8,11 @@ import { SortBar } from "./SortBar";
 import { GroupBar } from "./GroupBar";
 import { QueryModal } from "./QueryModal";
 import { resolveColumns } from "../utils/statusColumns";
+import {
+  applyColumnOrder,
+  moveColumnId,
+  type DropPlace,
+} from "../utils/columnLayout";
 import { getUniqueTags } from "../utils/searchFilter";
 import { groupTasks, type TaskGroup } from "../utils/groupTasks";
 import {
@@ -64,6 +69,8 @@ export class KanbanBoard {
   private columnConfigs: ColumnConfig[];
   /** Dragged column widths, keyed by column id; persisted across reopens. */
   private columnWidths: ColumnWidths;
+  /** Default-column order by id (custom columns are ordered in place). */
+  private columnOrder: string[];
 
   constructor(
     container: HTMLElement,
@@ -84,6 +91,7 @@ export class KanbanBoard {
     this.collapsedGroups = new Set(initial.collapsedGroups);
     this.columnConfigs = initial.columns;
     this.columnWidths = initial.columnWidths;
+    this.columnOrder = initial.columnOrder;
 
     // Search, sort, and query-edit controls sit above the board in a shared row.
     const header = this.container.createDiv({ cls: "tasks-kanban-header" });
@@ -175,6 +183,7 @@ export class KanbanBoard {
       collapsedGroups: [...this.collapsedGroups],
       columns: this.columnConfigs,
       columnWidths: this.columnWidths,
+      columnOrder: this.columnOrder,
     });
   }
 
@@ -219,6 +228,43 @@ export class KanbanBoard {
     }
     this.columnWidths = next;
     this.persistState();
+  }
+
+  /**
+   * Column `movedId` was dropped on column `targetId`. Custom columns are
+   * reordered in their own list (the same order the settings editor shows);
+   * default columns get a saved id order. Persists and re-renders.
+   */
+  private reorderColumn(movedId: string, targetId: string, place: DropPlace) {
+    if (this.columnConfigs.length > 0) {
+      const ids = moveColumnId(
+        this.columnConfigs.map((c) => c.id),
+        movedId,
+        targetId,
+        place,
+      );
+      this.columnConfigs = applyColumnOrder(this.columnConfigs, ids);
+    } else {
+      const current = this.resolveOrderedColumns().map((c) => c.id);
+      const next = moveColumnId(current, movedId, targetId, place);
+      if (next === current) {
+        return;
+      }
+      this.columnOrder = next;
+    }
+    this.persistState();
+    this.applyQuery();
+  }
+
+  /** This board's columns to render, in display order. */
+  private resolveOrderedColumns() {
+    const columns = resolveColumns(
+      this.columnConfigs,
+      this.tasksIntegration.getStatuses(),
+    );
+    return this.columnConfigs.length > 0
+      ? columns
+      : applyColumnOrder(columns, this.columnOrder);
   }
 
   private toggleGroup(groupKey: string, collapsed: boolean) {
@@ -273,6 +319,7 @@ export class KanbanBoard {
     this.collapsedGroups = new Set(state.collapsedGroups);
     this.columnConfigs = state.columns;
     this.columnWidths = state.columnWidths;
+    this.columnOrder = state.columnOrder;
     this.searchBar.setState({
       titleQuery: getTitle(this.boardQuery),
       selectedTags: getTags(this.boardQuery),
@@ -314,10 +361,7 @@ export class KanbanBoard {
    * still re-renders.
    */
   private renderLanes(groups: TaskGroup[]) {
-    const columnConfigs = resolveColumns(
-      this.columnConfigs,
-      this.tasksIntegration.getStatuses(),
-    );
+    const columnConfigs = this.resolveOrderedColumns();
     const columnSignature = columnConfigs
       .map((c) => `${c.id}:${c.symbols.join("")}`)
       .join("|");
@@ -347,6 +391,8 @@ export class KanbanBoard {
               columnWidths: this.columnWidths,
               onResizeColumn: (columnId, width, commit) =>
                 this.resizeColumn(columnId, width, commit),
+              onReorderColumn: (movedId, targetId, place) =>
+                this.reorderColumn(movedId, targetId, place),
             },
           ),
         );

@@ -41,6 +41,8 @@ export interface SavedBoard {
   columns?: ColumnConfig[];
   /** Widths set by dragging a column edge; absent ⇒ automatic widths. */
   columnWidths?: ColumnWidths;
+  /** Order of the default status columns by id; ignored with custom columns. */
+  columnOrder?: string[];
 }
 
 /**
@@ -60,6 +62,8 @@ export interface PluginData {
   baseColumns: ColumnConfig[];
   /** Dragged column widths for the base-only board. */
   baseColumnWidths: ColumnWidths;
+  /** Default-column order for the base-only board. */
+  baseColumnOrder: string[];
   /** User-managed saved boards (views). */
   savedBoards: SavedBoard[];
   /** Open columns grow to share the board's free width (all boards). */
@@ -75,6 +79,7 @@ export const DEFAULT_PLUGIN_DATA: PluginData = {
   baseCollapsedGroups: [],
   baseColumns: [],
   baseColumnWidths: {},
+  baseColumnOrder: [],
   savedBoards: [],
   fillColumnWidth: false,
 };
@@ -111,6 +116,11 @@ export interface BoardOwnState {
   columns: ColumnConfig[];
   /** Dragged column widths, keyed by column id; missing ⇒ automatic width. */
   columnWidths: ColumnWidths;
+  /**
+   * Order of the default status columns by id; empty ⇒ status-type order.
+   * Custom columns are ordered by {@link columns} itself and ignore this.
+   */
+  columnOrder: string[];
 }
 
 /**

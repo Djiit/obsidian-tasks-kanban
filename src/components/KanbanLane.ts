@@ -3,6 +3,7 @@ import { TasksIntegration } from "../services/TasksIntegration";
 import { KanbanColumn } from "./KanbanColumn";
 import type { KanbanColumnConfig } from "../utils/statusColumns";
 import type { ColumnWidths } from "../types/persistence";
+import type { DropPlace } from "../utils/columnLayout";
 
 /** Board-wide column layout shared by every lane. */
 export interface LaneLayout {
@@ -13,6 +14,12 @@ export interface LaneLayout {
     columnId: string,
     width: number | null,
     commit: boolean,
+  ) => void;
+  /** Column `movedId` was dropped on column `targetId`. */
+  onReorderColumn?: (
+    movedId: string,
+    targetId: string,
+    place: DropPlace,
   ) => void;
 }
 
@@ -83,6 +90,10 @@ export class KanbanLane {
           width: layout.columnWidths[config.id] ?? null,
           onResize: (width, commit) =>
             layout.onResizeColumn(config.id, width, commit),
+          onReorder: layout.onReorderColumn
+            ? (movedId, place) =>
+                layout.onReorderColumn?.(movedId, config.id, place)
+            : undefined,
         },
       );
       this.columns.push(column);

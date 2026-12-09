@@ -123,4 +123,37 @@ describe("TasksKanbanPlugin", () => {
 
     expect(plugin.createPersistence("__base__").get().columnWidths).toEqual({});
   });
+
+  it("persists column order per board", async () => {
+    const { plugin } = makePlugin(makeApp());
+    await plugin.onload();
+    const id = await plugin.createAndOpenBlankBoard();
+    const base = plugin.createPersistence("__base__");
+    const saved = plugin.createPersistence(id);
+
+    expect(base.get().columnOrder).toEqual([]);
+    await base.save({ ...base.get(), columnOrder: ["done", "todo"] });
+    await saved.save({ ...saved.get(), columnOrder: ["cancelled"] });
+
+    expect(base.get().columnOrder).toEqual(["done", "todo"]);
+    expect(saved.get().columnOrder).toEqual(["cancelled"]);
+    expect(plugin.getPluginData().baseColumnOrder).toEqual(["done", "todo"]);
+  });
+
+  it("refreshes the settings tab when a board's columns are reordered", async () => {
+    const { plugin, getSettingsTab } = makePlugin(makeApp());
+    await plugin.onload();
+    const refreshSpy = vi.spyOn(getSettingsTab()!, "refresh");
+    const base = plugin.createPersistence("__base__");
+    const a = { id: "a", title: "A", symbols: [" "] };
+    const b = { id: "b", title: "B", symbols: ["x"] };
+    await base.save({ ...base.get(), columns: [a, b] });
+    refreshSpy.mockClear();
+
+    await base.save({ ...base.get(), query: "sort by due" });
+    expect(refreshSpy).not.toHaveBeenCalled();
+
+    await base.save({ ...base.get(), columns: [b, a] });
+    expect(refreshSpy).toHaveBeenCalledTimes(1);
+  });
 });

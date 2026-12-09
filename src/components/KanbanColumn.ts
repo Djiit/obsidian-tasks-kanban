@@ -2,7 +2,15 @@ import type { Task } from "../services/TasksIntegration";
 import { TasksIntegration } from "../services/TasksIntegration";
 import { KanbanCard } from "./KanbanCard";
 import type { KanbanColumnConfig } from "../utils/statusColumns";
-import { clampColumnWidth } from "../utils/columnLayout";
+import { clampColumnWidth, type DropPlace } from "../utils/columnLayout";
+
+/** Drag data type carrying a column id; distinct from card drags. */
+export const COLUMN_DRAG_TYPE = "application/x-tasks-kanban-column";
+
+/** Whether a drag event carries a column (being reordered) rather than a card. */
+function isColumnDrag(e: DragEvent): boolean {
+  return Array.from(e.dataTransfer?.types ?? []).includes(COLUMN_DRAG_TYPE);
+}
 
 /** Optional layout hooks for a column: its width and how resizes are reported. */
 export interface KanbanColumnLayout {
@@ -13,6 +21,11 @@ export interface KanbanColumnLayout {
    * when the drag ends (`commit` true). `null` means the width was reset.
    */
   onResize?: (width: number | null, commit: boolean) => void;
+  /**
+   * Another column (`movedId`) was dropped on this one, to land before or
+   * after it. Enables dragging this column's header to reorder.
+   */
+  onReorder?: (movedId: string, place: DropPlace) => void;
 }
 
 /**
@@ -31,6 +44,7 @@ export class KanbanColumn {
   private onToggleCollapse?: (collapsed: boolean) => void;
   private headerClickHandler: ((e: MouseEvent) => void) | null = null;
   private readonly onResize?: (width: number | null, commit: boolean) => void;
+  private readonly onReorder?: (movedId: string, place: DropPlace) => void;
   /** Ends an in-progress edge drag; set only while dragging. */
   private stopResizing: (() => void) | null = null;
 
@@ -48,11 +62,13 @@ export class KanbanColumn {
     this.collapsed = collapsed;
     this.onToggleCollapse = onToggleCollapse;
     this.onResize = layout.onResize;
+    this.onReorder = layout.onReorder;
 
     this.init();
     this.setWidth(layout.width ?? null);
     this.setupResizeHandle();
     this.setupDragAndDrop();
+    this.setupReorder();
   }
 
   /**
@@ -64,6 +80,77 @@ export class KanbanColumn {
     this.container.toggleClass("tasks-kanban-column-sized", width !== null);
     this.container.setCssProps({
       "--tasks-kanban-column-width": width === null ? "" : `${width}px`,
+    });
+  }
+
+  /**
+   * Make the header draggable and the whole column a drop target for other
+   * columns. Card drags are left to the card handlers (they ignore column
+   * drags, which then bubble up to the column element handled here).
+   */
+  private setupReorder() {
+    const onReorder = this.onReorder;
+    const header = this.container.querySelector<HTMLElement>(
+      ".tasks-kanban-column-header",
+    );
+    if (!onReorder || !header) {
+      return;
+    }
+    header.setAttribute("draggable", "true");
+    header.addEventListener("dragstart", (e: DragEvent) => {
+      e.dataTransfer?.setData(COLUMN_DRAG_TYPE, this.config.id);
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = "move";
+      }
+      this.container.addClass("tasks-kanban-column-dragging");
+    });
+    header.addEventListener("dragend", () => {
+      this.container.removeClass("tasks-kanban-column-dragging");
+    });
+
+    const placeFor = (e: DragEvent): DropPlace => {
+      const rect = this.container.getBoundingClientRect();
+      return e.clientX < rect.left + rect.width / 2 ? "before" : "after";
+    };
+    const clearIndicator = () => {
+      this.container.removeClass("tasks-kanban-column-drop-before");
+      this.container.removeClass("tasks-kanban-column-drop-after");
+    };
+
+    this.container.addEventListener("dragover", (e: DragEvent) => {
+      if (!isColumnDrag(e)) {
+        return;
+      }
+      e.preventDefault();
+      if (e.dataTransfer) {
+        e.dataTransfer.dropEffect = "move";
+      }
+      const place = placeFor(e);
+      this.container.toggleClass(
+        "tasks-kanban-column-drop-before",
+        place === "before",
+      );
+      this.container.toggleClass(
+        "tasks-kanban-column-drop-after",
+        place === "after",
+      );
+    });
+    this.container.addEventListener("dragleave", (e: DragEvent) => {
+      if (isColumnDrag(e)) {
+        clearIndicator();
+      }
+    });
+    this.container.addEventListener("drop", (e: DragEvent) => {
+      if (!isColumnDrag(e)) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      clearIndicator();
+      const movedId = e.dataTransfer?.getData(COLUMN_DRAG_TYPE);
+      if (movedId && movedId !== this.config.id) {
+        onReorder(movedId, placeFor(e));
+      }
     });
   }
 
@@ -234,6 +321,7 @@ export class KanbanColumn {
 
     // Drag over - add visual feedback
     this.dragOverHandler = (e: DragEvent) => {
+      if (isColumnDrag(e)) return;
       e.preventDefault();
       e.stopPropagation();
       e.dataTransfer!.dropEffect = "move";
@@ -242,6 +330,7 @@ export class KanbanColumn {
 
     // Drag enter
     this.dragEnterHandler = (e: DragEvent) => {
+      if (isColumnDrag(e)) return;
       e.preventDefault();
       e.stopPropagation();
       this.container.addClass("tasks-kanban-column-drag-over");
@@ -249,6 +338,7 @@ export class KanbanColumn {
 
     // Drag leave
     this.dragLeaveHandler = (e: DragEvent) => {
+      if (isColumnDrag(e)) return;
       e.preventDefault();
       e.stopPropagation();
       this.container.removeClass("tasks-kanban-column-drag-over");
@@ -256,6 +346,7 @@ export class KanbanColumn {
 
     // Drop - handle the task status change
     this.dropHandler = (e: DragEvent) => {
+      if (isColumnDrag(e)) return;
       e.preventDefault();
       e.stopPropagation();
       this.container.removeClass("tasks-kanban-column-drag-over");

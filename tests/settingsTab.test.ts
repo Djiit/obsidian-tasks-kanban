@@ -38,6 +38,7 @@ function makeData(overrides: Partial<PluginData> = {}): PluginData {
     baseCollapsedGroups: [],
     baseColumns: [],
     baseColumnWidths: {},
+    baseColumnOrder: [],
     savedBoards: [],
     fillColumnWidth: false,
     ...overrides,

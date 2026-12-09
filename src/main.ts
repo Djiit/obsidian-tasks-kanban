@@ -43,6 +43,11 @@ function migrateLegacyQuery(data: LegacyBoardState | null): string {
   return serializeQuery(query);
 }
 
+/** Whether two custom-column lists are identical (ids, titles, symbols, order). */
+function sameColumns(a: ColumnConfig[], b: ColumnConfig[]): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 export default class TasksKanbanPlugin extends Plugin {
   private tasksIntegration: TasksIntegration | null = null;
   private settingsTab: TasksKanbanSettingsTab | null = null;
@@ -109,8 +114,13 @@ export default class TasksKanbanPlugin extends Plugin {
           collapsedGroups: this.data.baseCollapsedGroups,
           columns: this.data.baseColumns,
           columnWidths: this.data.baseColumnWidths,
+          columnOrder: this.data.baseColumnOrder,
         }),
         save: (state: BoardOwnState) => {
+          const columnsChanged = !sameColumns(
+            state.columns,
+            this.data.baseColumns,
+          );
           this.data = {
             ...this.data,
             baseQuery: state.query,
@@ -118,7 +128,12 @@ export default class TasksKanbanPlugin extends Plugin {
             baseCollapsedGroups: state.collapsedGroups,
             baseColumns: state.columns,
             baseColumnWidths: state.columnWidths,
+            baseColumnOrder: state.columnOrder,
           };
+          // Columns reordered on the board: keep the settings editor in step.
+          if (columnsChanged) {
+            this.settingsTab?.refresh();
+          }
           return this.saveData(this.data);
         },
       };
@@ -134,6 +149,7 @@ export default class TasksKanbanPlugin extends Plugin {
           collapsedGroups: saved?.collapsedGroups ?? [],
           columns: saved?.columns ?? [],
           columnWidths: saved?.columnWidths ?? {},
+          columnOrder: saved?.columnOrder ?? [],
         };
       },
       save: (state: BoardOwnState) => {
@@ -141,6 +157,7 @@ export default class TasksKanbanPlugin extends Plugin {
         if (!saved) {
           return;
         }
+        const columnsChanged = !sameColumns(state.columns, saved.columns ?? []);
         this.data = {
           ...this.data,
           savedBoards: upsertSavedBoard(this.data.savedBoards, {
@@ -150,8 +167,12 @@ export default class TasksKanbanPlugin extends Plugin {
             collapsedGroups: state.collapsedGroups,
             columns: state.columns,
             columnWidths: state.columnWidths,
+            columnOrder: state.columnOrder,
           }),
         };
+        if (columnsChanged) {
+          this.settingsTab?.refresh();
+        }
         return this.saveData(this.data);
       },
     };
@@ -302,6 +323,8 @@ export default class TasksKanbanPlugin extends Plugin {
       baseColumns: data?.baseColumns ?? DEFAULT_PLUGIN_DATA.baseColumns,
       baseColumnWidths:
         data?.baseColumnWidths ?? DEFAULT_PLUGIN_DATA.baseColumnWidths,
+      baseColumnOrder:
+        data?.baseColumnOrder ?? DEFAULT_PLUGIN_DATA.baseColumnOrder,
       // `savedQueries` is the pre-rename key; same element shape, so read it as
       // a fallback to migrate existing data files to `savedBoards`.
       savedBoards:

@@ -24,6 +24,7 @@ function makeState(overrides: Partial<BoardOwnState> = {}): BoardOwnState {
     collapsedGroups: [],
     columns: [],
     columnWidths: {},
+    columnOrder: [],
     ...overrides,
   };
 }
@@ -158,5 +159,78 @@ describe("KanbanBoard layout: column widths", () => {
         "--tasks-kanban-column-width",
       ),
     ).toBe("410px");
+  });
+});
+
+describe("KanbanBoard layout: column order", () => {
+  const COLUMN_TYPE = "application/x-tasks-kanban-column";
+
+  function order(container: HTMLElement): string[] {
+    return [
+      ...container.querySelectorAll<HTMLElement>(".tasks-kanban-column"),
+    ].map((el) => el.dataset.columnId!);
+  }
+
+  /** Drop column `movedId` onto column `targetId`'s left half. */
+  function dropBefore(
+    container: HTMLElement,
+    movedId: string,
+    targetId: string,
+  ) {
+    const target = container.querySelector<HTMLElement>(
+      `.tasks-kanban-column[data-column-id="${targetId}"]`,
+    )!;
+    target.getBoundingClientRect = () =>
+      ({ left: 0, width: 200, right: 200 }) as DOMRect;
+    const ev = new Event("drop", { bubbles: true, cancelable: true });
+    const data = new Map([[COLUMN_TYPE, movedId]]);
+    Object.defineProperty(ev, "dataTransfer", {
+      value: {
+        types: [...data.keys()],
+        getData: (t: string) => data.get(t) ?? "",
+      },
+    });
+    Object.defineProperty(ev, "clientX", { value: 10 });
+    target.dispatchEvent(ev);
+  }
+
+  it("renders default columns in the saved order", () => {
+    const { container } = makeBoard({ columnOrder: ["done", "todo"] });
+
+    expect(order(container)).toEqual(["done", "todo", "in-progress"]);
+  });
+
+  it("saves a new order for default columns and re-renders", () => {
+    const { container, persistence } = makeBoard();
+
+    dropBefore(container, "done", "todo");
+
+    expect(order(container)).toEqual(["done", "todo", "in-progress"]);
+    expect(persistence.save.mock.calls[0][0].columnOrder).toEqual([
+      "done",
+      "todo",
+      "in-progress",
+    ]);
+    expect(persistence.save.mock.calls[0][0].columns).toEqual([]);
+  });
+
+  it("reorders custom columns in place, keeping settings in sync", () => {
+    const columns = [
+      { id: "a", title: "A", symbols: [" "] },
+      { id: "b", title: "B", symbols: ["/"] },
+      { id: "c", title: "C", symbols: ["x"] },
+    ];
+    const { container, persistence } = makeBoard({ columns });
+
+    dropBefore(container, "c", "a");
+
+    expect(order(container)).toEqual(["c", "a", "b"]);
+    const saved = persistence.save.mock.calls[0][0];
+    expect(saved.columns.map((c: { id: string }) => c.id)).toEqual([
+      "c",
+      "a",
+      "b",
+    ]);
+    expect(saved.columnOrder).toEqual([]);
   });
 });
