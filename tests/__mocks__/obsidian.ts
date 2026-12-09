@@ -114,6 +114,30 @@ export class TextAreaComponent extends ValueComponent<HTMLTextAreaElement> {
   }
 }
 
+export class SliderComponent {
+  sliderEl = document.createElement("input");
+  value = 0;
+  onChangeCb?: (value: number) => void;
+
+  setLimits(
+    _min: number | null,
+    _max: number | null,
+    _step: number | "any",
+  ): this {
+    return this;
+  }
+
+  setValue(value: number): this {
+    this.value = value;
+    return this;
+  }
+
+  onChange(cb: (value: number) => void): this {
+    this.onChangeCb = cb;
+    return this;
+  }
+}
+
 export class ToggleComponent {
   toggleEl = document.createElement("input");
   value = false;
@@ -241,6 +265,13 @@ export class Setting {
     const component = new ToggleComponent();
     this.toggleComponents.push(component);
     this.controlEl.appendChild(component.toggleEl);
+    cb(component);
+    return this;
+  }
+
+  addSlider(cb: (slider: SliderComponent) => unknown): this {
+    const component = new SliderComponent();
+    this.controlEl.appendChild(component.sliderEl);
     cb(component);
     return this;
   }

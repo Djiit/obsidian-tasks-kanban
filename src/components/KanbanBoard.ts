@@ -8,6 +8,11 @@ import { SortBar } from "./SortBar";
 import { GroupBar } from "./GroupBar";
 import { QueryModal } from "./QueryModal";
 import { resolveColumns } from "../utils/statusColumns";
+import {
+  applyColumnOrder,
+  moveColumnId,
+  type DropPlace,
+} from "../utils/columnLayout";
 import { getUniqueTags } from "../utils/searchFilter";
 import { groupTasks, type TaskGroup } from "../utils/groupTasks";
 import {
@@ -27,7 +32,11 @@ import {
   withTitle,
   type BoardQuery,
 } from "../query/boardQuery";
-import type { BoardStatePersistence, ColumnConfig } from "../types/persistence";
+import type {
+  BoardStatePersistence,
+  ColumnConfig,
+  ColumnWidths,
+} from "../types/persistence";
 
 export type { KanbanColumnConfig } from "../utils/statusColumns";
 
@@ -58,6 +67,10 @@ export class KanbanBoard {
   private collapsedGroups: Set<string>;
   /** Custom columns for this board; empty ⇒ default status columns. */
   private columnConfigs: ColumnConfig[];
+  /** Dragged column widths, keyed by column id; persisted across reopens. */
+  private columnWidths: ColumnWidths;
+  /** Default-column order by id (custom columns are ordered in place). */
+  private columnOrder: string[];
 
   constructor(
     container: HTMLElement,
@@ -77,6 +90,8 @@ export class KanbanBoard {
     this.collapsedColumns = new Set(initial.collapsedColumns);
     this.collapsedGroups = new Set(initial.collapsedGroups);
     this.columnConfigs = initial.columns;
+    this.columnWidths = initial.columnWidths;
+    this.columnOrder = initial.columnOrder;
 
     // Search, sort, and query-edit controls sit above the board in a shared row.
     const header = this.container.createDiv({ cls: "tasks-kanban-header" });
@@ -167,6 +182,8 @@ export class KanbanBoard {
       collapsedColumns: [...this.collapsedColumns],
       collapsedGroups: [...this.collapsedGroups],
       columns: this.columnConfigs,
+      columnWidths: this.columnWidths,
+      columnOrder: this.columnOrder,
     });
   }
 
@@ -188,6 +205,68 @@ export class KanbanBoard {
   }
 
   /** Fold/unfold a swimlane (by group key) and persist. */
+  /**
+   * A column edge was dragged in one lane: mirror the width to that column in
+   * every lane, and persist once the drag ends. `null` resets the column.
+   */
+  private resizeColumn(
+    columnId: string,
+    width: number | null,
+    commit: boolean,
+  ) {
+    for (const lane of this.lanes) {
+      lane.setColumnWidth(columnId, width);
+    }
+    if (!commit) {
+      return;
+    }
+    const next = { ...this.columnWidths };
+    if (width === null) {
+      delete next[columnId];
+    } else {
+      next[columnId] = width;
+    }
+    this.columnWidths = next;
+    this.persistState();
+  }
+
+  /**
+   * Column `movedId` was dropped on column `targetId`. Custom columns are
+   * reordered in their own list (the same order the settings editor shows);
+   * default columns get a saved id order. Persists and re-renders.
+   */
+  private reorderColumn(movedId: string, targetId: string, place: DropPlace) {
+    if (this.columnConfigs.length > 0) {
+      const ids = moveColumnId(
+        this.columnConfigs.map((c) => c.id),
+        movedId,
+        targetId,
+        place,
+      );
+      this.columnConfigs = applyColumnOrder(this.columnConfigs, ids);
+    } else {
+      const current = this.resolveOrderedColumns().map((c) => c.id);
+      const next = moveColumnId(current, movedId, targetId, place);
+      if (next === current) {
+        return;
+      }
+      this.columnOrder = next;
+    }
+    this.persistState();
+    this.applyQuery();
+  }
+
+  /** This board's columns to render, in display order. */
+  private resolveOrderedColumns() {
+    const columns = resolveColumns(
+      this.columnConfigs,
+      this.tasksIntegration.getStatuses(),
+    );
+    return this.columnConfigs.length > 0
+      ? columns
+      : applyColumnOrder(columns, this.columnOrder);
+  }
+
   private toggleGroup(groupKey: string, collapsed: boolean) {
     if (collapsed) {
       this.collapsedGroups.add(groupKey);
@@ -239,6 +318,8 @@ export class KanbanBoard {
     this.collapsedColumns = new Set(state.collapsedColumns);
     this.collapsedGroups = new Set(state.collapsedGroups);
     this.columnConfigs = state.columns;
+    this.columnWidths = state.columnWidths;
+    this.columnOrder = state.columnOrder;
     this.searchBar.setState({
       titleQuery: getTitle(this.boardQuery),
       selectedTags: getTags(this.boardQuery),
@@ -263,6 +344,15 @@ export class KanbanBoard {
       "tasks-kanban-board-grouped",
       merged.group.field !== "none",
     );
+    // Opt-in: open columns grow to share the free width (styling in CSS).
+    this.boardEl.toggleClass(
+      "tasks-kanban-board-fill",
+      this.persistence.getFillWidth(),
+    );
+    // Minimum column width (plugin setting), consumed by the stylesheet.
+    this.boardEl.setCssProps({
+      "--tasks-kanban-column-min-width": `${this.persistence.getMinColumnWidth()}px`,
+    });
     this.renderLanes(groups);
   }
 
@@ -275,10 +365,7 @@ export class KanbanBoard {
    * still re-renders.
    */
   private renderLanes(groups: TaskGroup[]) {
-    const columnConfigs = resolveColumns(
-      this.columnConfigs,
-      this.tasksIntegration.getStatuses(),
-    );
+    const columnConfigs = this.resolveOrderedColumns();
     const columnSignature = columnConfigs
       .map((c) => `${c.id}:${c.symbols.join("")}`)
       .join("|");
@@ -304,10 +391,25 @@ export class KanbanBoard {
             this.collapsedGroups.has(group.key),
             (columnId, collapsed) => this.toggleColumn(columnId, collapsed),
             (groupKey, collapsed) => this.toggleGroup(groupKey, collapsed),
+            {
+              columnWidths: this.columnWidths,
+              onResizeColumn: (columnId, width, commit) =>
+                this.resizeColumn(columnId, width, commit),
+              minColumnWidth: () => this.persistence.getMinColumnWidth(),
+              onReorderColumn: (movedId, targetId, place) =>
+                this.reorderColumn(movedId, targetId, place),
+            },
           ),
         );
       }
       this.laneKeys = keys;
+    } else {
+      // Lanes kept: re-apply widths in case they changed (e.g. on reload).
+      for (const config of columnConfigs) {
+        for (const lane of this.lanes) {
+          lane.setColumnWidth(config.id, this.columnWidths[config.id] ?? null);
+        }
+      }
     }
 
     groups.forEach((group, i) => this.lanes[i].updateTasks(group.tasks));
