@@ -55,6 +55,8 @@ export interface PluginData {
   baseColumns: ColumnConfig[];
   /** User-managed saved boards (views). */
   savedBoards: SavedBoard[];
+  /** Open columns grow to share the board's free width (all boards). */
+  fillColumnWidth: boolean;
 }
 
 /** Reserved id for the base-only board (the default view). */
@@ -66,6 +68,7 @@ export const DEFAULT_PLUGIN_DATA: PluginData = {
   baseCollapsedGroups: [],
   baseColumns: [],
   savedBoards: [],
+  fillColumnWidth: false,
 };
 
 /**
@@ -109,6 +112,8 @@ export interface BoardStatePersistence {
   get(): BoardOwnState;
   /** The shared base query prefix, merged on top of {@link get}'s query. */
   getBaseQuery(): string;
+  /** Whether open columns grow to fill the board's free width (plugin-wide). */
+  getFillWidth(): boolean;
   /** Persist this board's own slice. Never writes the base prefix. */
   save(state: BoardOwnState): void | Promise<void>;
 }

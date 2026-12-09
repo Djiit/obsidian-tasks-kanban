@@ -78,4 +78,27 @@ describe("TasksKanbanPlugin", () => {
     expect(refreshSpy).toHaveBeenCalled();
     expect(plugin.getPluginData().savedBoards.map((b) => b.id)).toContain(id);
   });
+
+  it("defaults fill-width to off and exposes it to boards", async () => {
+    const { plugin } = makePlugin(makeApp());
+    await plugin.onload();
+
+    expect(plugin.getPluginData().fillColumnWidth).toBe(false);
+    expect(plugin.createPersistence("__base__").getFillWidth()).toBe(false);
+  });
+
+  it("persists the fill-width setting and refreshes open boards", async () => {
+    const { plugin } = makePlugin(makeApp());
+    await plugin.onload();
+    const refreshSpy = vi.spyOn(plugin, "refreshOpenBoards");
+
+    await plugin.setFillColumnWidth(true);
+
+    expect(plugin.getPluginData().fillColumnWidth).toBe(true);
+    expect(plugin.createPersistence("__base__").getFillWidth()).toBe(true);
+    expect(plugin.saveData).toHaveBeenCalledWith(
+      expect.objectContaining({ fillColumnWidth: true }),
+    );
+    expect(refreshSpy).toHaveBeenCalled();
+  });
 });

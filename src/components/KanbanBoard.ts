@@ -263,6 +263,11 @@ export class KanbanBoard {
       "tasks-kanban-board-grouped",
       merged.group.field !== "none",
     );
+    // Opt-in: open columns grow to share the free width (styling in CSS).
+    this.boardEl.toggleClass(
+      "tasks-kanban-board-fill",
+      this.persistence.getFillWidth(),
+    );
     this.renderLanes(groups);
   }
 

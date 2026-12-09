@@ -48,6 +48,8 @@ export class TasksBoardView extends ItemView {
       get: () => this.host.createPersistence(this.queryId).get(),
       getBaseQuery: () =>
         this.host.createPersistence(this.queryId).getBaseQuery(),
+      getFillWidth: () =>
+        this.host.createPersistence(this.queryId).getFillWidth(),
       save: (state) => this.host.createPersistence(this.queryId).save(state),
     };
   }

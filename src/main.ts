@@ -98,9 +98,11 @@ export default class TasksKanbanPlugin extends Plugin {
    */
   createPersistence(id: string): BoardStatePersistence {
     const getBaseQuery = () => this.data.baseQuery;
+    const getFillWidth = () => this.data.fillColumnWidth;
     if (id === BASE_BOARD_ID) {
       return {
         getBaseQuery,
+        getFillWidth,
         get: () => ({
           query: this.data.baseQuery,
           collapsedColumns: this.data.baseCollapsedColumns,
@@ -121,6 +123,7 @@ export default class TasksKanbanPlugin extends Plugin {
     }
     return {
       getBaseQuery,
+      getFillWidth,
       get: () => {
         const saved = findSavedBoard(this.data.savedBoards, id);
         return {
@@ -172,6 +175,22 @@ export default class TasksKanbanPlugin extends Plugin {
         leaf.detach();
       } else {
         view.refresh();
+      }
+    }
+  }
+
+  /** Persist the plugin-wide fill-width setting and re-render open boards. */
+  async setFillColumnWidth(fillColumnWidth: boolean): Promise<void> {
+    this.data = { ...this.data, fillColumnWidth };
+    await this.saveData(this.data);
+    this.refreshOpenBoards();
+  }
+
+  /** Re-render every open board from the current plugin data. */
+  refreshOpenBoards(): void {
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+      if (leaf.view instanceof TasksBoardView) {
+        leaf.view.refresh();
       }
     }
   }
@@ -283,6 +302,8 @@ export default class TasksKanbanPlugin extends Plugin {
         data?.savedBoards ??
         data?.savedQueries ??
         DEFAULT_PLUGIN_DATA.savedBoards,
+      fillColumnWidth:
+        data?.fillColumnWidth ?? DEFAULT_PLUGIN_DATA.fillColumnWidth,
     };
   }
 

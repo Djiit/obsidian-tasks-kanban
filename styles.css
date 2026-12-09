@@ -377,6 +377,14 @@
     overflow: hidden;
 }
 
+/* Fill available width (opt-in setting): open columns grow to share the
+   board's free width, including the space collapsed columns leave behind.
+   Collapsed columns keep their narrow strip (the rule below excludes them). */
+.tasks-kanban-board-fill .tasks-kanban-column:not(.tasks-kanban-column-collapsed) {
+    flex: 1 1 250px;
+    max-width: none;
+}
+
 /* Column header */
 .tasks-kanban-column-header {
     display: flex;

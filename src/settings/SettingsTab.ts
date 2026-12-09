@@ -67,6 +67,18 @@ export class TasksKanbanSettingsTab extends PluginSettingTab {
     return [
       {
         type: "group",
+        heading: "Layout",
+        items: [
+          {
+            name: "Fill available width",
+            desc: "Open columns grow to share the board's free width, including space left by collapsed columns.",
+            aliases: ["columns", "width", "layout", "stretch"],
+            control: { type: "toggle", key: "fillColumnWidth" },
+          },
+        ],
+      },
+      {
+        type: "group",
         heading: "Base board",
         items: [
           {
@@ -297,6 +309,9 @@ export class TasksKanbanSettingsTab extends PluginSettingTab {
 
   getControlValue(key: string): unknown {
     const data = this.plugin.getPluginData();
+    if (key === "fillColumnWidth") {
+      return data.fillColumnWidth;
+    }
     if (key === "baseQuery") {
       return data.baseQuery;
     }
@@ -318,6 +333,10 @@ export class TasksKanbanSettingsTab extends PluginSettingTab {
 
   async setControlValue(key: string, value: unknown): Promise<void> {
     const data = this.plugin.getPluginData();
+    if (key === "fillColumnWidth") {
+      await this.plugin.setFillColumnWidth(value as boolean);
+      return;
+    }
     if (key === "baseQuery") {
       await this.plugin.saveSettings(
         value as string,
@@ -456,6 +475,20 @@ export class TasksKanbanSettingsTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
     this.saveButton = null;
+
+    new Setting(containerEl).setName("Layout").setHeading();
+    new Setting(containerEl)
+      .setName("Fill available width")
+      .setDesc(
+        "Open columns grow to share the board's free width, including space left by collapsed columns.",
+      )
+      .addToggle((toggle) => {
+        toggle
+          .setValue(this.plugin.getPluginData().fillColumnWidth)
+          .onChange((value) => {
+            void this.plugin.setFillColumnWidth(value);
+          });
+      });
 
     new Setting(containerEl).setName("Base board").setHeading();
 

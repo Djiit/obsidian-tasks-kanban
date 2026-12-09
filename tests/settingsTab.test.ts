@@ -23,6 +23,7 @@ interface TestHarness {
     loadStatuses: ReturnType<typeof vi.fn>;
     onStatusesChanged: ReturnType<typeof vi.fn>;
     saveSettings: ReturnType<typeof vi.fn>;
+    setFillColumnWidth: ReturnType<typeof vi.fn>;
   };
   data: PluginData;
   update: ReturnType<typeof vi.fn>;
@@ -37,6 +38,7 @@ function makeData(overrides: Partial<PluginData> = {}): PluginData {
     baseCollapsedGroups: [],
     baseColumns: [],
     savedBoards: [],
+    fillColumnWidth: false,
     ...overrides,
   };
 }
@@ -73,6 +75,9 @@ function makeHarness(data: PluginData): TestHarness {
         data = { ...data, baseQuery, baseColumns, savedBoards };
       },
     ),
+    setFillColumnWidth: vi.fn(async (fillColumnWidth: boolean) => {
+      data = { ...data, fillColumnWidth };
+    }),
   };
   const tab = new TasksKanbanSettingsTab(
     { workspace: { getLeavesOfType: () => [] } } as never,
@@ -602,5 +607,31 @@ describe("refresh()", () => {
 
     expect(renderSpy).toHaveBeenCalledTimes(1);
     expect(plugin.getPluginData().savedBoards[0].name).toBe("Fresh");
+  });
+});
+
+describe("settings definitions: layout", () => {
+  it("exposes a Fill available width toggle", () => {
+    const { tab } = makeHarness(makeData());
+
+    const defs = tab.getSettingDefinitions() as unknown as AnyDefinition[];
+    const toggle = findByName(defs, "Fill available width");
+
+    expect(toggle?.control).toEqual({ type: "toggle", key: "fillColumnWidth" });
+  });
+
+  it("reports the current fill setting", () => {
+    const { tab } = makeHarness(makeData({ fillColumnWidth: true }));
+
+    expect(tab.getControlValue("fillColumnWidth")).toBe(true);
+  });
+
+  it("persists the fill setting through the plugin", async () => {
+    const { tab, plugin } = makeHarness(makeData());
+
+    await tab.setControlValue("fillColumnWidth", true);
+
+    expect(plugin.setFillColumnWidth).toHaveBeenCalledWith(true);
+    expect(plugin.saveSettings).not.toHaveBeenCalled();
   });
 });

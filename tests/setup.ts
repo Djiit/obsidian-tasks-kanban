@@ -76,3 +76,24 @@ if (!proto.createSpan) {
 afterEach(() => {
   vi.clearAllMocks();
 });
+if (!proto.hide) {
+  proto.hide = function hide() {
+    this.style.display = "none";
+  } as () => void;
+}
+if (!proto.show) {
+  proto.show = function show() {
+    this.style.display = "";
+  } as () => void;
+}
+if (!proto.setCssProps) {
+  proto.setCssProps = function setCssProps(props: Record<string, string>) {
+    for (const [name, value] of Object.entries(props)) {
+      this.style.setProperty(name, value);
+    }
+  } as (props: Record<string, string>) => void;
+}
+// Obsidian's popout-window-aware globals; in tests there is only one window.
+const globals = globalThis as Record<string, unknown>;
+if (!globals.activeDocument) globals.activeDocument = document;
+if (!globals.activeWindow) globals.activeWindow = window;
