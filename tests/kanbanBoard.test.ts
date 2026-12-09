@@ -23,6 +23,7 @@ function makeState(overrides: Partial<BoardOwnState> = {}): BoardOwnState {
     collapsedColumns: [],
     collapsedGroups: [],
     columns: [],
+    columnWidths: {},
     ...overrides,
   };
 }
@@ -85,5 +86,77 @@ describe("KanbanBoard layout: fill available width", () => {
     board.reloadQueryFromPersistence();
 
     expect(boardEl().classList.contains("tasks-kanban-board-fill")).toBe(true);
+  });
+});
+
+describe("KanbanBoard layout: column widths", () => {
+  function pointer(type: string, clientX: number): MouseEvent {
+    return new MouseEvent(type, { bubbles: true, cancelable: true, clientX });
+  }
+
+  function column(container: HTMLElement, id: string): HTMLElement {
+    return container.querySelector<HTMLElement>(
+      `.tasks-kanban-column[data-column-id="${id}"]`,
+    )!;
+  }
+
+  it("applies persisted widths to their columns", () => {
+    const { container } = makeBoard({ columnWidths: { todo: 340 } });
+
+    expect(
+      column(container, "todo").style.getPropertyValue(
+        "--tasks-kanban-column-width",
+      ),
+    ).toBe("340px");
+    expect(
+      column(container, "done").classList.contains("tasks-kanban-column-sized"),
+    ).toBe(false);
+  });
+
+  it("saves a dragged width only when the drag ends", () => {
+    const { container, persistence } = makeBoard();
+    const todo = column(container, "todo");
+    todo.getBoundingClientRect = () => ({ width: 250 }) as DOMRect;
+    const handle = todo.querySelector<HTMLElement>(
+      ".tasks-kanban-column-resizer",
+    )!;
+
+    handle.dispatchEvent(pointer("pointerdown", 0));
+    document.dispatchEvent(pointer("pointermove", 50));
+    expect(persistence.save).not.toHaveBeenCalled();
+
+    document.dispatchEvent(pointer("pointerup", 50));
+    expect(persistence.save).toHaveBeenCalledTimes(1);
+    expect(persistence.save.mock.calls[0][0].columnWidths).toEqual({
+      todo: 300,
+    });
+  });
+
+  it("forgets a width when the column is reset", () => {
+    const { container, persistence } = makeBoard({
+      columnWidths: { todo: 340, done: 200 },
+    });
+    const handle = column(container, "todo").querySelector<HTMLElement>(
+      ".tasks-kanban-column-resizer",
+    )!;
+
+    handle.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+
+    expect(persistence.save.mock.calls[0][0].columnWidths).toEqual({
+      done: 200,
+    });
+  });
+
+  it("picks up widths changed elsewhere on reload", () => {
+    const { board, container, store } = makeBoard();
+
+    store.state = { ...store.state, columnWidths: { done: 410 } };
+    board.reloadQueryFromPersistence();
+
+    expect(
+      column(container, "done").style.getPropertyValue(
+        "--tasks-kanban-column-width",
+      ),
+    ).toBe("410px");
   });
 });

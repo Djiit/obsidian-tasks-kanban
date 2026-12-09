@@ -27,7 +27,11 @@ import {
   withTitle,
   type BoardQuery,
 } from "../query/boardQuery";
-import type { BoardStatePersistence, ColumnConfig } from "../types/persistence";
+import type {
+  BoardStatePersistence,
+  ColumnConfig,
+  ColumnWidths,
+} from "../types/persistence";
 
 export type { KanbanColumnConfig } from "../utils/statusColumns";
 
@@ -58,6 +62,8 @@ export class KanbanBoard {
   private collapsedGroups: Set<string>;
   /** Custom columns for this board; empty ⇒ default status columns. */
   private columnConfigs: ColumnConfig[];
+  /** Dragged column widths, keyed by column id; persisted across reopens. */
+  private columnWidths: ColumnWidths;
 
   constructor(
     container: HTMLElement,
@@ -77,6 +83,7 @@ export class KanbanBoard {
     this.collapsedColumns = new Set(initial.collapsedColumns);
     this.collapsedGroups = new Set(initial.collapsedGroups);
     this.columnConfigs = initial.columns;
+    this.columnWidths = initial.columnWidths;
 
     // Search, sort, and query-edit controls sit above the board in a shared row.
     const header = this.container.createDiv({ cls: "tasks-kanban-header" });
@@ -167,6 +174,7 @@ export class KanbanBoard {
       collapsedColumns: [...this.collapsedColumns],
       collapsedGroups: [...this.collapsedGroups],
       columns: this.columnConfigs,
+      columnWidths: this.columnWidths,
     });
   }
 
@@ -188,6 +196,31 @@ export class KanbanBoard {
   }
 
   /** Fold/unfold a swimlane (by group key) and persist. */
+  /**
+   * A column edge was dragged in one lane: mirror the width to that column in
+   * every lane, and persist once the drag ends. `null` resets the column.
+   */
+  private resizeColumn(
+    columnId: string,
+    width: number | null,
+    commit: boolean,
+  ) {
+    for (const lane of this.lanes) {
+      lane.setColumnWidth(columnId, width);
+    }
+    if (!commit) {
+      return;
+    }
+    const next = { ...this.columnWidths };
+    if (width === null) {
+      delete next[columnId];
+    } else {
+      next[columnId] = width;
+    }
+    this.columnWidths = next;
+    this.persistState();
+  }
+
   private toggleGroup(groupKey: string, collapsed: boolean) {
     if (collapsed) {
       this.collapsedGroups.add(groupKey);
@@ -239,6 +272,7 @@ export class KanbanBoard {
     this.collapsedColumns = new Set(state.collapsedColumns);
     this.collapsedGroups = new Set(state.collapsedGroups);
     this.columnConfigs = state.columns;
+    this.columnWidths = state.columnWidths;
     this.searchBar.setState({
       titleQuery: getTitle(this.boardQuery),
       selectedTags: getTags(this.boardQuery),
@@ -309,10 +343,22 @@ export class KanbanBoard {
             this.collapsedGroups.has(group.key),
             (columnId, collapsed) => this.toggleColumn(columnId, collapsed),
             (groupKey, collapsed) => this.toggleGroup(groupKey, collapsed),
+            {
+              columnWidths: this.columnWidths,
+              onResizeColumn: (columnId, width, commit) =>
+                this.resizeColumn(columnId, width, commit),
+            },
           ),
         );
       }
       this.laneKeys = keys;
+    } else {
+      // Lanes kept: re-apply widths in case they changed (e.g. on reload).
+      for (const config of columnConfigs) {
+        for (const lane of this.lanes) {
+          lane.setColumnWidth(config.id, this.columnWidths[config.id] ?? null);
+        }
+      }
     }
 
     groups.forEach((group, i) => this.lanes[i].updateTasks(group.tasks));

@@ -2,6 +2,18 @@ import type { Task } from "../services/TasksIntegration";
 import { TasksIntegration } from "../services/TasksIntegration";
 import { KanbanCard } from "./KanbanCard";
 import type { KanbanColumnConfig } from "../utils/statusColumns";
+import { clampColumnWidth } from "../utils/columnLayout";
+
+/** Optional layout hooks for a column: its width and how resizes are reported. */
+export interface KanbanColumnLayout {
+  /** Width in pixels set by dragging; null ⇒ automatic width. */
+  width?: number | null;
+  /**
+   * Called while the right edge is dragged (`commit` false, every move) and
+   * when the drag ends (`commit` true). `null` means the width was reset.
+   */
+  onResize?: (width: number | null, commit: boolean) => void;
+}
 
 /**
  * The Kanban column component
@@ -18,6 +30,9 @@ export class KanbanColumn {
   private collapsed: boolean;
   private onToggleCollapse?: (collapsed: boolean) => void;
   private headerClickHandler: ((e: MouseEvent) => void) | null = null;
+  private readonly onResize?: (width: number | null, commit: boolean) => void;
+  /** Ends an in-progress edge drag; set only while dragging. */
+  private stopResizing: (() => void) | null = null;
 
   constructor(
     container: HTMLElement,
@@ -25,15 +40,80 @@ export class KanbanColumn {
     tasksIntegration: TasksIntegration,
     collapsed = false,
     onToggleCollapse?: (collapsed: boolean) => void,
+    layout: KanbanColumnLayout = {},
   ) {
     this.container = container;
     this.config = config;
     this.tasksIntegration = tasksIntegration;
     this.collapsed = collapsed;
     this.onToggleCollapse = onToggleCollapse;
+    this.onResize = layout.onResize;
 
     this.init();
+    this.setWidth(layout.width ?? null);
+    this.setupResizeHandle();
     this.setupDragAndDrop();
+  }
+
+  /**
+   * Fix the column to `width` pixels, or return it to automatic width with
+   * `null`. Does not report the change (used for persisted widths and for
+   * syncing the same column across lanes). Sizing styles live in CSS.
+   */
+  setWidth(width: number | null) {
+    this.container.toggleClass("tasks-kanban-column-sized", width !== null);
+    this.container.setCssProps({
+      "--tasks-kanban-column-width": width === null ? "" : `${width}px`,
+    });
+  }
+
+  /**
+   * Add the drag handle on the column's right edge. Dragging reports live
+   * widths and a final one on release; double-clicking resets to automatic.
+   */
+  private setupResizeHandle() {
+    const handle = this.container.createDiv({
+      cls: "tasks-kanban-column-resizer",
+    });
+    handle.setAttribute("role", "separator");
+    handle.setAttribute("aria-label", "Resize column");
+    // The handle sits over the header's edge: never let it fold the column.
+    handle.addEventListener("click", (e) => e.stopPropagation());
+    handle.addEventListener("dblclick", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.setWidth(null);
+      this.onResize?.(null, true);
+    });
+    handle.addEventListener("pointerdown", (e: PointerEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.stopResizing?.();
+      const startX = e.clientX;
+      const startWidth = this.container.getBoundingClientRect().width;
+      const widthAt = (ev: PointerEvent) =>
+        clampColumnWidth(startWidth + ev.clientX - startX);
+      const onMove = (ev: PointerEvent) => {
+        const width = widthAt(ev);
+        this.setWidth(width);
+        this.onResize?.(width, false);
+      };
+      const onUp = (ev: PointerEvent) => {
+        this.stopResizing?.();
+        const width = widthAt(ev);
+        this.setWidth(width);
+        this.onResize?.(width, true);
+      };
+      this.stopResizing = () => {
+        activeDocument.removeEventListener("pointermove", onMove);
+        activeDocument.removeEventListener("pointerup", onUp);
+        this.container.removeClass("tasks-kanban-column-resizing");
+        this.stopResizing = null;
+      };
+      activeDocument.addEventListener("pointermove", onMove);
+      activeDocument.addEventListener("pointerup", onUp);
+      this.container.addClass("tasks-kanban-column-resizing");
+    });
   }
 
   /**
@@ -234,6 +314,7 @@ export class KanbanColumn {
    * Clean up the column
    */
   destroy() {
+    this.stopResizing?.();
     const removeFromTargets = (handler: (e: DragEvent) => void) => {
       const cardsContainer = this.container.querySelector<HTMLElement>(
         ".tasks-kanban-column-cards",

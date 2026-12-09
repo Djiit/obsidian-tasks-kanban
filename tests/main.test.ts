@@ -101,4 +101,26 @@ describe("TasksKanbanPlugin", () => {
     );
     expect(refreshSpy).toHaveBeenCalled();
   });
+
+  it("persists column widths per board", async () => {
+    const { plugin } = makePlugin(makeApp());
+    await plugin.onload();
+    const id = await plugin.createAndOpenBlankBoard();
+    const base = plugin.createPersistence("__base__");
+    const saved = plugin.createPersistence(id);
+
+    await base.save({ ...base.get(), columnWidths: { todo: 300 } });
+    await saved.save({ ...saved.get(), columnWidths: { done: 420 } });
+
+    expect(base.get().columnWidths).toEqual({ todo: 300 });
+    expect(saved.get().columnWidths).toEqual({ done: 420 });
+    expect(plugin.getPluginData().baseColumnWidths).toEqual({ todo: 300 });
+  });
+
+  it("defaults column widths to none for older data", async () => {
+    const { plugin } = makePlugin(makeApp());
+    await plugin.onload();
+
+    expect(plugin.createPersistence("__base__").get().columnWidths).toEqual({});
+  });
 });

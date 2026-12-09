@@ -500,4 +500,128 @@ describe("KanbanColumn", () => {
       ).toBe(false);
     });
   });
+
+  // ── Resizing by dragging the right edge ──────────────────────
+
+  describe("resize", () => {
+    /** Pointer-ish event: JSDom lacks PointerEvent, MouseEvent carries clientX. */
+    function pointer(type: string, clientX: number): MouseEvent {
+      return new MouseEvent(type, { bubbles: true, cancelable: true, clientX });
+    }
+
+    function makeColumn(
+      width: number | null = null,
+      collapsed = false,
+    ): {
+      col: KanbanColumn;
+      onResize: ReturnType<typeof vi.fn>;
+      onToggle: ReturnType<typeof vi.fn>;
+      handle: HTMLElement;
+    } {
+      const onResize = vi.fn();
+      const onToggle = vi.fn();
+      const col = new KanbanColumn(
+        container,
+        todoConfig,
+        mockIntegration([]) as any,
+        collapsed,
+        onToggle,
+        { width, onResize },
+      );
+      // JSDom has no layout: pretend the column renders 250px wide.
+      container.getBoundingClientRect = () => ({ width: 250 }) as DOMRect;
+      const handle = container.querySelector<HTMLElement>(
+        ".tasks-kanban-column-resizer",
+      )!;
+      return { col, onResize, onToggle, handle };
+    }
+
+    it("renders a resize handle on the column edge", () => {
+      const { col, handle } = makeColumn();
+      expect(handle).not.toBeNull();
+      col.destroy();
+    });
+
+    it("applies a persisted width as a CSS variable", () => {
+      const { col } = makeColumn(320);
+      expect(container.classList.contains("tasks-kanban-column-sized")).toBe(
+        true,
+      );
+      expect(
+        container.style.getPropertyValue("--tasks-kanban-column-width"),
+      ).toBe("320px");
+      col.destroy();
+    });
+
+    it("has no fixed width by default", () => {
+      const { col } = makeColumn();
+      expect(container.classList.contains("tasks-kanban-column-sized")).toBe(
+        false,
+      );
+      col.destroy();
+    });
+
+    it("reports live widths while dragging and commits on release", () => {
+      const { col, onResize, handle } = makeColumn();
+
+      handle.dispatchEvent(pointer("pointerdown", 100));
+      document.dispatchEvent(pointer("pointermove", 150));
+      expect(onResize).toHaveBeenLastCalledWith(300, false);
+      expect(
+        container.style.getPropertyValue("--tasks-kanban-column-width"),
+      ).toBe("300px");
+
+      document.dispatchEvent(pointer("pointerup", 170));
+      expect(onResize).toHaveBeenLastCalledWith(320, true);
+
+      // Released: further moves do nothing.
+      onResize.mockClear();
+      document.dispatchEvent(pointer("pointermove", 400));
+      expect(onResize).not.toHaveBeenCalled();
+      col.destroy();
+    });
+
+    it("clamps the dragged width to the minimum", () => {
+      const { col, onResize, handle } = makeColumn();
+
+      handle.dispatchEvent(pointer("pointerdown", 300));
+      document.dispatchEvent(pointer("pointerup", 0));
+
+      expect(onResize).toHaveBeenLastCalledWith(160, true);
+      col.destroy();
+    });
+
+    it("resets to automatic width on double-click", () => {
+      const { col, onResize, handle } = makeColumn(320);
+
+      handle.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+
+      expect(onResize).toHaveBeenCalledWith(null, true);
+      expect(container.classList.contains("tasks-kanban-column-sized")).toBe(
+        false,
+      );
+      col.destroy();
+    });
+
+    it("does not fold the column when the handle is clicked", () => {
+      const { col, onToggle, handle } = makeColumn();
+
+      handle.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+      expect(onToggle).not.toHaveBeenCalled();
+      col.destroy();
+    });
+
+    it("applies a width set from outside without reporting it", () => {
+      const { col, onResize } = makeColumn();
+
+      col.setWidth(280);
+
+      expect(
+        container.style.getPropertyValue("--tasks-kanban-column-width"),
+      ).toBe("280px");
+      expect(onResize).not.toHaveBeenCalled();
+      col.destroy();
+    });
+  });
 });

@@ -15,6 +15,9 @@ export interface ColumnConfig {
   symbols: string[];
 }
 
+/** Column widths in pixels, keyed by column id; absent ⇒ automatic width. */
+export type ColumnWidths = Record<string, number>;
+
 /**
  * A single saved board: a named view. Its `query` holds only the view's own
  * lines (its slice; filters + sort + group); at render time that is merged on
@@ -36,6 +39,8 @@ export interface SavedBoard {
   collapsedGroups?: string[];
   /** Custom columns; absent/empty ⇒ default status columns. */
   columns?: ColumnConfig[];
+  /** Widths set by dragging a column edge; absent ⇒ automatic widths. */
+  columnWidths?: ColumnWidths;
 }
 
 /**
@@ -53,6 +58,8 @@ export interface PluginData {
   baseCollapsedGroups: string[];
   /** Custom columns for the base-only board; empty ⇒ default status columns. */
   baseColumns: ColumnConfig[];
+  /** Dragged column widths for the base-only board. */
+  baseColumnWidths: ColumnWidths;
   /** User-managed saved boards (views). */
   savedBoards: SavedBoard[];
   /** Open columns grow to share the board's free width (all boards). */
@@ -67,6 +74,7 @@ export const DEFAULT_PLUGIN_DATA: PluginData = {
   baseCollapsedColumns: [],
   baseCollapsedGroups: [],
   baseColumns: [],
+  baseColumnWidths: {},
   savedBoards: [],
   fillColumnWidth: false,
 };
@@ -101,6 +109,8 @@ export interface BoardOwnState {
   collapsedGroups: string[];
   /** Custom columns; empty ⇒ default status columns. */
   columns: ColumnConfig[];
+  /** Dragged column widths, keyed by column id; missing ⇒ automatic width. */
+  columnWidths: ColumnWidths;
 }
 
 /**

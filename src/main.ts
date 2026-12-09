@@ -108,6 +108,7 @@ export default class TasksKanbanPlugin extends Plugin {
           collapsedColumns: this.data.baseCollapsedColumns,
           collapsedGroups: this.data.baseCollapsedGroups,
           columns: this.data.baseColumns,
+          columnWidths: this.data.baseColumnWidths,
         }),
         save: (state: BoardOwnState) => {
           this.data = {
@@ -116,6 +117,7 @@ export default class TasksKanbanPlugin extends Plugin {
             baseCollapsedColumns: state.collapsedColumns,
             baseCollapsedGroups: state.collapsedGroups,
             baseColumns: state.columns,
+            baseColumnWidths: state.columnWidths,
           };
           return this.saveData(this.data);
         },
@@ -131,6 +133,7 @@ export default class TasksKanbanPlugin extends Plugin {
           collapsedColumns: saved?.collapsedColumns ?? [],
           collapsedGroups: saved?.collapsedGroups ?? [],
           columns: saved?.columns ?? [],
+          columnWidths: saved?.columnWidths ?? {},
         };
       },
       save: (state: BoardOwnState) => {
@@ -146,6 +149,7 @@ export default class TasksKanbanPlugin extends Plugin {
             collapsedColumns: state.collapsedColumns,
             collapsedGroups: state.collapsedGroups,
             columns: state.columns,
+            columnWidths: state.columnWidths,
           }),
         };
         return this.saveData(this.data);
@@ -296,6 +300,8 @@ export default class TasksKanbanPlugin extends Plugin {
       baseCollapsedGroups:
         data?.baseCollapsedGroups ?? DEFAULT_PLUGIN_DATA.baseCollapsedGroups,
       baseColumns: data?.baseColumns ?? DEFAULT_PLUGIN_DATA.baseColumns,
+      baseColumnWidths:
+        data?.baseColumnWidths ?? DEFAULT_PLUGIN_DATA.baseColumnWidths,
       // `savedQueries` is the pre-rename key; same element shape, so read it as
       // a fallback to migrate existing data files to `savedBoards`.
       savedBoards:
