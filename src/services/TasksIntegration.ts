@@ -1,10 +1,7 @@
 import type { App, EventRef } from "obsidian";
 import { TaskUpdater } from "./TaskUpdater";
-import {
-  type TaskFormat,
-  resolveTaskFormat,
-  DEFAULT_TASK_FORMAT,
-} from "../utils/taskFormat";
+import type { GlobalFilterSettings } from "../utils/globalFilter";
+import { type TaskFormat, resolveTaskFormat } from "../utils/taskFormat";
 
 /**
  * Interface representing a Task from the Tasks plugin
@@ -125,6 +122,10 @@ export class TasksIntegration {
   public readonly taskUpdater: TaskUpdater;
   private tasks: Task[] = [];
   private statuses: StatusInfo[] = [];
+  private globalFilterSettings: GlobalFilterSettings = {
+    globalFilter: "",
+    removeGlobalFilter: false,
+  };
   private eventRefs: EventRef[] = [];
   private subscribers: ((tasks: Task[]) => void)[] = [];
   private statusSubscribers: (() => void)[] = [];
@@ -144,6 +145,10 @@ export class TasksIntegration {
       "obsidian-tasks-plugin:cache-update",
       (data: TasksCacheUpdateData) => {
         this.tasks = data.tasks || [];
+        // Tasks 8 keeps its settings in module singletons and persists them
+        // only to data.json, which fires no vault event (config files are
+        // excluded), so the cache update is the refresh trigger.
+        void this.refreshGlobalFilterSettings();
         this.notifySubscribers();
       },
     );
@@ -267,16 +272,8 @@ export class TasksIntegration {
    * Read statusSettings from the Tasks plugin's persisted data.json
    */
   private async readStatusSettingsFromFile(): Promise<TasksStatusSettings | null> {
-    try {
-      const path = `${this.app.vault.configDir}/plugins/obsidian-tasks-plugin/data.json`;
-      const raw = await this.app.vault.adapter.read(path);
-      const parsed = JSON.parse(raw) as {
-        statusSettings?: TasksStatusSettings;
-      };
-      return parsed.statusSettings ?? null;
-    } catch {
-      return null;
-    }
+    const parsed = await this.readTasksDataFile();
+    return (parsed?.statusSettings as TasksStatusSettings | undefined) ?? null;
   }
 
   /**
@@ -323,6 +320,63 @@ export class TasksIntegration {
   }
 
   /**
+   * The cached global filter settings, for card rendering. Refreshed from
+   * the Tasks plugin's data.json at load, on cache updates, and when Tasks
+   * saves its settings; defaults to no filter, which keeps the current
+   * card text.
+   */
+  getGlobalFilterSettings(): GlobalFilterSettings {
+    return this.globalFilterSettings;
+  }
+
+  /**
+   * Load the global filter settings from the Tasks plugin's data.json.
+   * Tasks 8 exposes no settings object on its plugin instance, so the
+   * persisted file is the readable source. Already-open boards are
+   * notified when the loaded settings differ from the cached ones.
+   */
+  async loadGlobalFilterSettings(): Promise<void> {
+    await this.refreshGlobalFilterSettings();
+  }
+
+  private async refreshGlobalFilterSettings(): Promise<void> {
+    const data = await this.readTasksDataFile();
+    // Leave the cached settings untouched when the file can't be read
+    // (transient I/O error, or a read while Tasks rewrites it).
+    if (!data || typeof data !== "object") {
+      return;
+    }
+    const next: GlobalFilterSettings = {
+      globalFilter:
+        typeof data.globalFilter === "string" ? data.globalFilter : "",
+      removeGlobalFilter: data.removeGlobalFilter === true,
+    };
+    if (
+      next.globalFilter === this.globalFilterSettings.globalFilter &&
+      next.removeGlobalFilter === this.globalFilterSettings.removeGlobalFilter
+    ) {
+      return;
+    }
+    this.globalFilterSettings = next;
+    // Re-render open boards so a changed setting shows without a reload.
+    this.notifySubscribers();
+  }
+
+  /**
+   * Read and parse the Tasks plugin's persisted data.json, or null when it
+   * can't be read.
+   */
+  private async readTasksDataFile(): Promise<Record<string, unknown> | null> {
+    try {
+      const path = `${this.app.vault.configDir}/plugins/obsidian-tasks-plugin/data.json`;
+      const raw = await this.app.vault.adapter.read(path);
+      return JSON.parse(raw) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Get the Tasks plugin's write-relevant settings (setDoneDate,
    * setCancelledDate, taskFormat).
    * Reads from in-memory settings first, then falls back to persisted data.json
@@ -353,27 +407,13 @@ export class TasksIntegration {
    * Read write settings from the Tasks plugin's persisted data.json
    */
   private async readWriteSettingsFromFile(): Promise<WriteSettings> {
-    try {
-      const path = `${this.app.vault.configDir}/plugins/obsidian-tasks-plugin/data.json`;
-      const raw = await this.app.vault.adapter.read(path);
-      const parsed = JSON.parse(raw) as {
-        setDoneDate?: boolean;
-        setCancelledDate?: boolean;
-        taskFormat?: string;
-      };
-      return {
-        setDoneDate: parsed.setDoneDate ?? false,
-        setCancelledDate: parsed.setCancelledDate ?? false,
-        taskFormat: resolveTaskFormat(parsed.taskFormat),
-      };
-    } catch {
-      // If we can't read the file, default to false (no dates)
-      return {
-        setDoneDate: false,
-        setCancelledDate: false,
-        taskFormat: DEFAULT_TASK_FORMAT,
-      };
-    }
+    const parsed = await this.readTasksDataFile();
+    return {
+      setDoneDate: (parsed?.setDoneDate as boolean | undefined) ?? false,
+      setCancelledDate:
+        (parsed?.setCancelledDate as boolean | undefined) ?? false,
+      taskFormat: resolveTaskFormat(parsed?.taskFormat),
+    };
   }
 
   /**

@@ -211,6 +211,7 @@ export default class TasksKanbanPlugin extends Plugin {
     // Load the vault's status configuration at startup so the settings tab's
     // column editor offers every configured status before a board is opened.
     void this.tasksIntegration.loadStatuses();
+    void this.tasksIntegration.loadGlobalFilterSettings();
 
     this.settingsTab = new TasksKanbanSettingsTab(this.app, this);
     this.addSettingTab(this.settingsTab);

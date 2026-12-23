@@ -7,6 +7,7 @@ import {
   stripTags,
   type Chip,
 } from "../utils/taskChips";
+import { applyGlobalFilter } from "../utils/globalFilter";
 import { Component, Keymap, MarkdownRenderer, setTooltip } from "obsidian";
 import type { App } from "obsidian";
 
@@ -81,7 +82,13 @@ export class KanbanCard {
     });
     this.renderDescription(
       descEl,
-      stripTags(this.task.description, this.task.tags),
+      stripTags(
+        applyGlobalFilter(
+          this.task.description,
+          this.tasksIntegration.getGlobalFilterSettings(),
+        ),
+        this.task.tags,
+      ),
     );
 
     // Footer: metadata chips (priority, dates, dependencies)

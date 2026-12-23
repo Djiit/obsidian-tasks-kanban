@@ -98,6 +98,9 @@ export class TasksBoardView extends ItemView {
     // Load the vault's status configuration so columns reflect it
     // (also picks up status-config changes whenever the board is reopened).
     await this.tasksIntegration.loadStatuses();
+    // Same for the Tasks global filter settings, which reach us only through
+    // the persisted data.json (see TasksIntegration).
+    await this.tasksIntegration.loadGlobalFilterSettings();
 
     // Create the Kanban board. The persistence reads the live queryId, so even
     // though onOpen runs before setState supplies it, a later reload picks up
