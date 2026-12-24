@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import TasksKanbanPlugin from "../src/main";
 import { TasksKanbanSettingsTab } from "../src/settings/SettingsTab";
+import { BoardPickerModal } from "../src/components/BoardPickerModal";
 
 /**
  * Minimal App double: enough for TasksKanbanPlugin.onload() and
@@ -50,6 +51,7 @@ function makePlugin(app: ReturnType<typeof makeApp>) {
     }),
     registerView: vi.fn(),
     addCommand: vi.fn(),
+    addRibbonIcon: vi.fn(),
   });
   return {
     plugin,
@@ -77,5 +79,45 @@ describe("TasksKanbanPlugin", () => {
 
     expect(refreshSpy).toHaveBeenCalled();
     expect(plugin.getPluginData().savedBoards.map((b) => b.id)).toContain(id);
+  });
+
+  it("adds a ribbon button that opens the saved-board picker", async () => {
+    const { plugin } = makePlugin(makeApp());
+    const openSpy = vi
+      .spyOn(BoardPickerModal.prototype, "open")
+      .mockImplementation(() => {});
+
+    await plugin.onload();
+
+    const addRibbonIcon = plugin.addRibbonIcon as unknown as ReturnType<
+      typeof vi.fn
+    >;
+    expect(addRibbonIcon).toHaveBeenCalledTimes(1);
+    const [icon, title, callback] = addRibbonIcon.mock.calls[0] as [
+      string,
+      string,
+      () => void,
+    ];
+    expect(icon).toBe("columns");
+    expect(title).toBe("Open saved board");
+
+    callback();
+
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    const modal = openSpy.mock.contexts[0] as BoardPickerModal;
+    expect(modal.getItems()).toEqual(plugin.getBoards());
+    openSpy.mockRestore();
+  });
+
+  it("does not add the ribbon button when the Tasks plugin is missing", async () => {
+    const app = makeApp() as unknown as {
+      plugins: { getPlugin: () => null };
+    };
+    app.plugins.getPlugin = () => null;
+    const { plugin } = makePlugin(app as never);
+
+    await plugin.onload();
+
+    expect(plugin.addRibbonIcon).not.toHaveBeenCalled();
   });
 });

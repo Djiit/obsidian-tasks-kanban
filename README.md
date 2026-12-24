@@ -43,6 +43,8 @@ From the command palette:
 - **Open saved query…** — pick one of your saved boards to open
 - **Open new blank board** — create a fresh board and start customizing it
 
+You can also click the **Open saved board** button (columns icon) in the left ribbon to pick a board.
+
 Each board opens in its own tab; opening a board that's already open focuses its tab.
 
 ### Columns
