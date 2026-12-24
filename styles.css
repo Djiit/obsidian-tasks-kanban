@@ -368,13 +368,85 @@
 .tasks-kanban-column {
     display: flex;
     flex-direction: column;
-    min-width: 250px;
+    /* Minimum width is a plugin setting (Settings > Layout), default 250px.
+       If it exceeds max-width, min-width wins, so the column grows to it. */
+    min-width: var(--tasks-kanban-column-min-width, 250px);
     max-width: 300px;
     flex: 0 0 auto;
     background-color: var(--background-secondary);
     border-radius: 8px;
     border: 1px solid var(--background-modifier-border);
     overflow: hidden;
+    /* Anchor for the absolutely positioned resize handle. */
+    position: relative;
+}
+
+/* Fill available width (opt-in setting): open columns grow to share the
+   board's free width, including the space collapsed columns leave behind.
+   Collapsed columns keep their narrow strip (the rule below excludes them). */
+.tasks-kanban-board-fill .tasks-kanban-column:not(.tasks-kanban-column-collapsed) {
+    flex: 1 1 var(--tasks-kanban-column-min-width, 250px);
+    max-width: none;
+}
+
+/* Width set by dragging the column edge. Wins over the default 250-300px
+   range and over fill-width growth, but never goes below the minimum column
+   width setting (raising it later widens narrower dragged columns too).
+   A collapsed column stays a narrow strip. */
+.tasks-kanban-board .tasks-kanban-column.tasks-kanban-column-sized:not(.tasks-kanban-column-collapsed) {
+    --tasks-kanban-column-effective-width: max(
+        var(--tasks-kanban-column-width),
+        var(--tasks-kanban-column-min-width, 250px)
+    );
+    flex: 0 0 var(--tasks-kanban-column-effective-width);
+    width: var(--tasks-kanban-column-effective-width);
+    min-width: var(--tasks-kanban-column-effective-width);
+    max-width: var(--tasks-kanban-column-effective-width);
+}
+
+/* Drag handle on the column's right edge. Double-click resets the width. */
+.tasks-kanban-column-resizer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 6px;
+    height: 100%;
+    cursor: col-resize;
+    z-index: 1;
+    touch-action: none;
+}
+
+.tasks-kanban-column-resizer:hover,
+.tasks-kanban-column-resizing .tasks-kanban-column-resizer {
+    background-color: var(--interactive-accent);
+    opacity: 0.6;
+}
+
+/* Keep text from being selected while dragging an edge. */
+.tasks-kanban-column-resizing {
+    user-select: none;
+}
+
+.tasks-kanban-column-collapsed .tasks-kanban-column-resizer {
+    display: none;
+}
+
+/* Reordering: headers can be dragged onto another column. */
+.tasks-kanban-column-header[draggable="true"] {
+    cursor: grab;
+}
+
+.tasks-kanban-column-dragging {
+    opacity: 0.5;
+}
+
+/* Accent line on the side where the dragged column will land. */
+.tasks-kanban-column-drop-before {
+    box-shadow: inset 3px 0 0 var(--interactive-accent);
+}
+
+.tasks-kanban-column-drop-after {
+    box-shadow: inset -3px 0 0 var(--interactive-accent);
 }
 
 /* Column header */

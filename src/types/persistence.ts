@@ -15,6 +15,9 @@ export interface ColumnConfig {
   symbols: string[];
 }
 
+/** Column widths in pixels, keyed by column id; absent ⇒ automatic width. */
+export type ColumnWidths = Record<string, number>;
+
 /**
  * A single saved board: a named view. Its `query` holds only the view's own
  * lines (its slice; filters + sort + group); at render time that is merged on
@@ -36,6 +39,10 @@ export interface SavedBoard {
   collapsedGroups?: string[];
   /** Custom columns; absent/empty ⇒ default status columns. */
   columns?: ColumnConfig[];
+  /** Widths set by dragging a column edge; absent ⇒ automatic widths. */
+  columnWidths?: ColumnWidths;
+  /** Order of the default status columns by id; ignored with custom columns. */
+  columnOrder?: string[];
 }
 
 /**
@@ -53,8 +60,16 @@ export interface PluginData {
   baseCollapsedGroups: string[];
   /** Custom columns for the base-only board; empty ⇒ default status columns. */
   baseColumns: ColumnConfig[];
+  /** Dragged column widths for the base-only board. */
+  baseColumnWidths: ColumnWidths;
+  /** Default-column order for the base-only board. */
+  baseColumnOrder: string[];
   /** User-managed saved boards (views). */
   savedBoards: SavedBoard[];
+  /** Open columns grow to share the board's free width (all boards). */
+  fillColumnWidth: boolean;
+  /** Narrowest an open column may be, in pixels (all boards). */
+  minColumnWidth: number;
 }
 
 /** Reserved id for the base-only board (the default view). */
@@ -65,7 +80,11 @@ export const DEFAULT_PLUGIN_DATA: PluginData = {
   baseCollapsedColumns: [],
   baseCollapsedGroups: [],
   baseColumns: [],
+  baseColumnWidths: {},
+  baseColumnOrder: [],
   savedBoards: [],
+  fillColumnWidth: false,
+  minColumnWidth: 250,
 };
 
 /**
@@ -98,6 +117,13 @@ export interface BoardOwnState {
   collapsedGroups: string[];
   /** Custom columns; empty ⇒ default status columns. */
   columns: ColumnConfig[];
+  /** Dragged column widths, keyed by column id; missing ⇒ automatic width. */
+  columnWidths: ColumnWidths;
+  /**
+   * Order of the default status columns by id; empty ⇒ status-type order.
+   * Custom columns are ordered by {@link columns} itself and ignore this.
+   */
+  columnOrder: string[];
 }
 
 /**
@@ -109,6 +135,10 @@ export interface BoardStatePersistence {
   get(): BoardOwnState;
   /** The shared base query prefix, merged on top of {@link get}'s query. */
   getBaseQuery(): string;
+  /** Whether open columns grow to fill the board's free width (plugin-wide). */
+  getFillWidth(): boolean;
+  /** Narrowest an open column may be, in pixels (plugin-wide). */
+  getMinColumnWidth(): number;
   /** Persist this board's own slice. Never writes the base prefix. */
   save(state: BoardOwnState): void | Promise<void>;
 }

@@ -43,6 +43,11 @@ function migrateLegacyQuery(data: LegacyBoardState | null): string {
   return serializeQuery(query);
 }
 
+/** Whether two custom-column lists are identical (ids, titles, symbols, order). */
+function sameColumns(a: ColumnConfig[], b: ColumnConfig[]): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 export default class TasksKanbanPlugin extends Plugin {
   private tasksIntegration: TasksIntegration | null = null;
   private settingsTab: TasksKanbanSettingsTab | null = null;
@@ -98,29 +103,47 @@ export default class TasksKanbanPlugin extends Plugin {
    */
   createPersistence(id: string): BoardStatePersistence {
     const getBaseQuery = () => this.data.baseQuery;
+    const getFillWidth = () => this.data.fillColumnWidth;
+    const getMinColumnWidth = () => this.data.minColumnWidth;
     if (id === BASE_BOARD_ID) {
       return {
         getBaseQuery,
+        getFillWidth,
+        getMinColumnWidth,
         get: () => ({
           query: this.data.baseQuery,
           collapsedColumns: this.data.baseCollapsedColumns,
           collapsedGroups: this.data.baseCollapsedGroups,
           columns: this.data.baseColumns,
+          columnWidths: this.data.baseColumnWidths,
+          columnOrder: this.data.baseColumnOrder,
         }),
         save: (state: BoardOwnState) => {
+          const columnsChanged = !sameColumns(
+            state.columns,
+            this.data.baseColumns,
+          );
           this.data = {
             ...this.data,
             baseQuery: state.query,
             baseCollapsedColumns: state.collapsedColumns,
             baseCollapsedGroups: state.collapsedGroups,
             baseColumns: state.columns,
+            baseColumnWidths: state.columnWidths,
+            baseColumnOrder: state.columnOrder,
           };
+          // Columns reordered on the board: keep the settings editor in step.
+          if (columnsChanged) {
+            this.settingsTab?.refresh();
+          }
           return this.saveData(this.data);
         },
       };
     }
     return {
       getBaseQuery,
+      getFillWidth,
+      getMinColumnWidth,
       get: () => {
         const saved = findSavedBoard(this.data.savedBoards, id);
         return {
@@ -128,6 +151,8 @@ export default class TasksKanbanPlugin extends Plugin {
           collapsedColumns: saved?.collapsedColumns ?? [],
           collapsedGroups: saved?.collapsedGroups ?? [],
           columns: saved?.columns ?? [],
+          columnWidths: saved?.columnWidths ?? {},
+          columnOrder: saved?.columnOrder ?? [],
         };
       },
       save: (state: BoardOwnState) => {
@@ -135,6 +160,7 @@ export default class TasksKanbanPlugin extends Plugin {
         if (!saved) {
           return;
         }
+        const columnsChanged = !sameColumns(state.columns, saved.columns ?? []);
         this.data = {
           ...this.data,
           savedBoards: upsertSavedBoard(this.data.savedBoards, {
@@ -143,8 +169,13 @@ export default class TasksKanbanPlugin extends Plugin {
             collapsedColumns: state.collapsedColumns,
             collapsedGroups: state.collapsedGroups,
             columns: state.columns,
+            columnWidths: state.columnWidths,
+            columnOrder: state.columnOrder,
           }),
         };
+        if (columnsChanged) {
+          this.settingsTab?.refresh();
+        }
         return this.saveData(this.data);
       },
     };
@@ -172,6 +203,29 @@ export default class TasksKanbanPlugin extends Plugin {
         leaf.detach();
       } else {
         view.refresh();
+      }
+    }
+  }
+
+  /** Persist the plugin-wide fill-width setting and re-render open boards. */
+  async setFillColumnWidth(fillColumnWidth: boolean): Promise<void> {
+    this.data = { ...this.data, fillColumnWidth };
+    await this.saveData(this.data);
+    this.refreshOpenBoards();
+  }
+
+  /** Persist the plugin-wide minimum column width and re-render open boards. */
+  async setMinColumnWidth(minColumnWidth: number): Promise<void> {
+    this.data = { ...this.data, minColumnWidth };
+    await this.saveData(this.data);
+    this.refreshOpenBoards();
+  }
+
+  /** Re-render every open board from the current plugin data. */
+  refreshOpenBoards(): void {
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+      if (leaf.view instanceof TasksBoardView) {
+        leaf.view.refresh();
       }
     }
   }
@@ -277,12 +331,20 @@ export default class TasksKanbanPlugin extends Plugin {
       baseCollapsedGroups:
         data?.baseCollapsedGroups ?? DEFAULT_PLUGIN_DATA.baseCollapsedGroups,
       baseColumns: data?.baseColumns ?? DEFAULT_PLUGIN_DATA.baseColumns,
+      baseColumnWidths:
+        data?.baseColumnWidths ?? DEFAULT_PLUGIN_DATA.baseColumnWidths,
+      baseColumnOrder:
+        data?.baseColumnOrder ?? DEFAULT_PLUGIN_DATA.baseColumnOrder,
       // `savedQueries` is the pre-rename key; same element shape, so read it as
       // a fallback to migrate existing data files to `savedBoards`.
       savedBoards:
         data?.savedBoards ??
         data?.savedQueries ??
         DEFAULT_PLUGIN_DATA.savedBoards,
+      fillColumnWidth:
+        data?.fillColumnWidth ?? DEFAULT_PLUGIN_DATA.fillColumnWidth,
+      minColumnWidth:
+        data?.minColumnWidth ?? DEFAULT_PLUGIN_DATA.minColumnWidth,
     };
   }
 

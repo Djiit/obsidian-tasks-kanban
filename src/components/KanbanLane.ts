@@ -2,6 +2,28 @@ import { type Task } from "../services/TasksIntegration";
 import { TasksIntegration } from "../services/TasksIntegration";
 import { KanbanColumn } from "./KanbanColumn";
 import type { KanbanColumnConfig } from "../utils/statusColumns";
+import type { ColumnWidths } from "../types/persistence";
+import type { DropPlace } from "../utils/columnLayout";
+
+/** Board-wide column layout shared by every lane. */
+export interface LaneLayout {
+  /** Dragged widths keyed by column id; missing ⇒ automatic width. */
+  columnWidths: ColumnWidths;
+  /** A column edge was dragged (see KanbanColumnLayout.onResize). */
+  onResizeColumn: (
+    columnId: string,
+    width: number | null,
+    commit: boolean,
+  ) => void;
+  /** The configured minimum column width, for clamping dragged widths. */
+  minColumnWidth?: () => number;
+  /** Column `movedId` was dropped on column `targetId`. */
+  onReorderColumn?: (
+    movedId: string,
+    targetId: string,
+    place: DropPlace,
+  ) => void;
+}
 
 /**
  * A single swimlane: an optional header (the group label) above a horizontal row
@@ -35,6 +57,7 @@ export class KanbanLane {
     collapsed: boolean,
     onToggleColumn: (columnId: string, collapsed: boolean) => void,
     onToggleGroup: (groupKey: string, collapsed: boolean) => void,
+    layout: LaneLayout = { columnWidths: {}, onResizeColumn: () => {} },
   ) {
     this.groupKey = groupKey;
     this.collapsed = collapsed;
@@ -65,6 +88,16 @@ export class KanbanLane {
         tasksIntegration,
         collapsedColumns.has(config.id),
         (columnCollapsed) => onToggleColumn(config.id, columnCollapsed),
+        {
+          width: layout.columnWidths[config.id] ?? null,
+          onResize: (width, commit) =>
+            layout.onResizeColumn(config.id, width, commit),
+          minWidth: layout.minColumnWidth,
+          onReorder: layout.onReorderColumn
+            ? (movedId, place) =>
+                layout.onReorderColumn?.(movedId, config.id, place)
+            : undefined,
+        },
       );
       this.columns.push(column);
     }
@@ -88,6 +121,15 @@ export class KanbanLane {
     for (const column of this.columns) {
       if (column.config.id === columnId) {
         column.setCollapsed(collapsed);
+      }
+    }
+  }
+
+  /** Apply a shared column width to this lane's matching column, if any. */
+  setColumnWidth(columnId: string, width: number | null): void {
+    for (const column of this.columns) {
+      if (column.config.id === columnId) {
+        column.setWidth(width);
       }
     }
   }
