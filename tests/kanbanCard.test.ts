@@ -30,6 +30,10 @@ function mockIntegration(file: unknown, editTaskLineModal: unknown = vi.fn()) {
   const integration = {
     getTasks: vi.fn().mockReturnValue([]),
     getEditTaskLineModal: vi.fn().mockReturnValue(editTaskLineModal),
+    getGlobalFilterSettings: vi.fn().mockReturnValue({
+      globalFilter: "",
+      removeGlobalFilter: false,
+    }),
     taskUpdater: { editTask },
     app: {
       vault: { getFileByPath },
@@ -111,6 +115,56 @@ describe("KanbanCard", () => {
       expect(render).toHaveBeenCalledWith(
         integration.app,
         "Read **this**",
+        description(container),
+        "notes.md",
+        expect.any(Component),
+      );
+      card.destroy();
+    });
+
+    it("strips the global filter when Tasks removes it from descriptions", () => {
+      const render = vi.spyOn(MarkdownRenderer, "render");
+      const { integration } = mockIntegration(null);
+      integration.getGlobalFilterSettings.mockReturnValue({
+        globalFilter: "TODO",
+        removeGlobalFilter: true,
+      });
+      const container = document.createElement("div");
+      const card = new KanbanCard(
+        container,
+        { ...TASK, description: "TODO Review merge request #Goal/Work" },
+        integration,
+      );
+      card.render();
+
+      expect(render).toHaveBeenCalledWith(
+        integration.app,
+        "Review merge request #Goal/Work",
+        description(container),
+        "notes.md",
+        expect.any(Component),
+      );
+      card.destroy();
+    });
+
+    it("keeps the global filter when Tasks shows it in descriptions", () => {
+      const render = vi.spyOn(MarkdownRenderer, "render");
+      const { integration } = mockIntegration(null);
+      integration.getGlobalFilterSettings.mockReturnValue({
+        globalFilter: "TODO",
+        removeGlobalFilter: false,
+      });
+      const container = document.createElement("div");
+      const card = new KanbanCard(
+        container,
+        { ...TASK, description: "TODO Review merge request" },
+        integration,
+      );
+      card.render();
+
+      expect(render).toHaveBeenCalledWith(
+        integration.app,
+        "TODO Review merge request",
         description(container),
         "notes.md",
         expect.any(Component),

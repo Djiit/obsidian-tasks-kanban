@@ -28,14 +28,20 @@ interface AppOptions {
 function makeApp(options: AppOptions = {}) {
   const tasksPlugin =
     options.tasksPlugin === undefined ? { settings: {} } : options.tasksPlugin;
-  return {
+  let cacheUpdateCb: ((data: unknown) => void) | null = null;
+  const app = {
     plugins: {
       getPlugin: vi.fn((id: string) =>
         id === "obsidian-tasks-plugin" ? tasksPlugin : null,
       ),
     },
     workspace: {
-      on: vi.fn(() => ({})),
+      on: vi.fn((event: string, cb: (data: unknown) => void) => {
+        if (event === "obsidian-tasks-plugin:cache-update") {
+          cacheUpdateCb = cb;
+        }
+        return {};
+      }),
       offref: vi.fn(),
       trigger: vi.fn(),
     },
@@ -50,7 +56,10 @@ function makeApp(options: AppOptions = {}) {
         }),
       },
     },
-  } as never;
+    // Test helper: fire the Tasks cache-update event the integration listens to.
+    fireCacheUpdate: (data: unknown) => cacheUpdateCb?.(data),
+  };
+  return app as never;
 }
 
 function statusSettingsJson(core: unknown, custom: unknown): string {
@@ -224,5 +233,86 @@ describe("TasksIntegration statuses", () => {
     await integration.loadStatuses();
 
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe("TasksIntegration global filter settings", () => {
+  it("defaults to no filter before loadGlobalFilterSettings() has run", () => {
+    const integration = new TasksIntegration(makeApp());
+
+    expect(integration.getGlobalFilterSettings()).toEqual({
+      globalFilter: "",
+      removeGlobalFilter: false,
+    });
+  });
+
+  it("loads the global filter from the Tasks plugin's data.json", async () => {
+    const integration = new TasksIntegration(
+      makeApp({
+        dataJson: JSON.stringify({
+          globalFilter: "TODO",
+          removeGlobalFilter: true,
+        }),
+      }),
+    );
+
+    await integration.loadGlobalFilterSettings();
+
+    expect(integration.getGlobalFilterSettings()).toEqual({
+      globalFilter: "TODO",
+      removeGlobalFilter: true,
+    });
+  });
+
+  it("keeps the defaults when the data.json can't be read", async () => {
+    const integration = new TasksIntegration(makeApp({ dataJson: null }));
+
+    await integration.loadGlobalFilterSettings();
+
+    expect(integration.getGlobalFilterSettings()).toEqual({
+      globalFilter: "",
+      removeGlobalFilter: false,
+    });
+  });
+
+  it("re-reads the settings on a Tasks cache update", async () => {
+    const app = makeApp({
+      dataJson: JSON.stringify({ globalFilter: "", removeGlobalFilter: false }),
+    }) as any;
+    const integration = new TasksIntegration(app);
+    await integration.loadGlobalFilterSettings();
+
+    app.vault.adapter.read.mockResolvedValue(
+      JSON.stringify({ globalFilter: "TODO", removeGlobalFilter: true }),
+    );
+    app.fireCacheUpdate({ tasks: [], state: "Ready" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(integration.getGlobalFilterSettings()).toEqual({
+      globalFilter: "TODO",
+      removeGlobalFilter: true,
+    });
+  });
+});
+
+describe("TasksIntegration global filter settings on read failure", () => {
+  it("keeps the cached settings when the data.json can't be read", async () => {
+    const app = makeApp({
+      dataJson: JSON.stringify({
+        globalFilter: "TODO",
+        removeGlobalFilter: true,
+      }),
+    }) as any;
+    const integration = new TasksIntegration(app);
+    await integration.loadGlobalFilterSettings();
+
+    app.vault.adapter.read.mockRejectedValue(new Error("ENOENT"));
+    app.fireCacheUpdate({ tasks: [], state: "Ready" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(integration.getGlobalFilterSettings()).toEqual({
+      globalFilter: "TODO",
+      removeGlobalFilter: true,
+    });
   });
 });
