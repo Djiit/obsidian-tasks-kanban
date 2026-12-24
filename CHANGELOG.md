@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.1](https://github.com/Djiit/obsidian-tasks-kanban/compare/0.15.0...0.15.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* strip the Tasks global filter from card descriptions when Tasks removes it ([#150](https://github.com/Djiit/obsidian-tasks-kanban/issues/150)) ([f1def95](https://github.com/Djiit/obsidian-tasks-kanban/commit/f1def95f92eaf2c092ff583d17f54b0c5a93aa21))
+
 ## [0.15.0](https://github.com/Djiit/obsidian-tasks-kanban/compare/0.14.0...0.15.0) (2026-11-09)
 
 
